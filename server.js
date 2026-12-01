@@ -8,13 +8,24 @@ app.use(cors());
 const rooms = {};
 
 app.get('/', (req, res) => {
-  res.json({ status: 'ok', service: 'Duel Arcade Server', rooms: Object.keys(rooms).length });
+  res.json({ status: 'ok', service: 'Duel Arcade Kawaii Server', rooms: Object.keys(rooms).length });
 });
 
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: "*", methods: ["GET", "POST"] } });
 
-function generateSudoku(size = 9, difficulty = 'medium') {
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function() {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function generateSudoku(size = 9, difficulty = 'medium', seed = Date.now()) {
+  const rand = mulberry32(seed);
   const boxRows = size === 4 ? 2 : size === 6 ? 2 : 3;
   const boxCols = size === 4 ? 2 : size === 6 ? 3 : 3;
   const board = Array.from({ length: size }, () => Array(size).fill(0));
@@ -26,7 +37,7 @@ function generateSudoku(size = 9, difficulty = 'medium') {
   };
   const solve = (b) => {
     for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) if (b[r][c] === 0) {
-      const nums = Array.from({ length: size }, (_, i) => i + 1).sort(() => Math.random() - 0.5);
+      const nums = Array.from({ length: size }, (_, i) => i + 1).sort(() => rand() - 0.5);
       for (const n of nums) if (isValid(b, r, c, n)) { b[r][c] = n; if (solve(b)) return true; b[r][c] = 0; }
       return false;
     }
@@ -37,13 +48,14 @@ function generateSudoku(size = 9, difficulty = 'medium') {
   const ratio = difficulty === 'easy' ? 0.42 : difficulty === 'hard' ? 0.64 : 0.52;
   let holes = Math.floor(size * size * ratio);
   while (holes > 0) {
-    const r = Math.floor(Math.random() * size), c = Math.floor(Math.random() * size);
+    const r = Math.floor(rand() * size), c = Math.floor(rand() * size);
     if (puzzle[r][c] !== 0) { puzzle[r][c] = 0; holes--; }
   }
-  return { puzzle, solution, size };
+  return { puzzle, solution, size, seed };
 }
 
-function generateMinesweeper(size = 10, density = 'medium') {
+function generateMinesweeper(size = 10, density = 'medium', seed = Date.now()) {
+  const rand = mulberry32(seed);
   const ratio = density === 'low' ? 0.12 : density === 'high' ? 0.22 : 0.16;
   const totalMines = Math.max(4, Math.floor(size * size * ratio));
   const safeStart = { r: Math.floor(size / 2), c: Math.floor(size / 2) };
@@ -51,7 +63,7 @@ function generateMinesweeper(size = 10, density = 'medium') {
   const grid = Array.from({ length: size }, () => Array.from({ length: size }, () => ({ mine: false, count: 0 })));
   let placed = 0;
   while (placed < totalMines) {
-    const r = Math.floor(Math.random() * size), c = Math.floor(Math.random() * size);
+    const r = Math.floor(rand() * size), c = Math.floor(rand() * size);
     if (!grid[r][c].mine && !isSafe(r, c)) { grid[r][c].mine = true; placed++; }
   }
   for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) if (!grid[r][c].mine) {
@@ -62,31 +74,70 @@ function generateMinesweeper(size = 10, density = 'medium') {
     }
     grid[r][c].count = count;
   }
-  return { size, totalMines, safeStart, grid };
+  return { size, totalMines, safeStart, grid, seed };
+}
+
+function evaluateRemainingSurvivors(code) {
+  const room = rooms[code];
+  if (!room || room.status !== 'playing') return;
+  const humans = Object.values(room.players);
+  const bots = room.settings.bots || [];
+  const all = [...humans, ...bots];
+  const active = all.filter(p => !p.eliminated && !p.forfeited);
+
+  if (all.length > 1 && active.length === 1) {
+    const survivor = active[0];
+    room.status = 'finished';
+    const finalTime = Date.now() - room.startTime;
+    survivor.finishedTime = finalTime;
+    io.to(code).emit('game_over', {
+      roomCode: code,
+      winnerId: survivor.id,
+      winnerName: survivor.name,
+      elapsedMs: finalTime,
+      byElimination: true,
+      players: room.players,
+      bots
+    });
+  } else if (active.length === 0 && all.length > 0) {
+    room.status = 'finished';
+    io.to(code).emit('game_over', {
+      roomCode: code,
+      winnerId: null,
+      winnerName: 'Aucun survivant',
+      elapsedMs: Date.now() - room.startTime,
+      byElimination: true,
+      players: room.players,
+      bots
+    });
+  }
 }
 
 function removePlayerFromRoom(socket, code) {
   if (!code || !rooms[code]) return;
-  const leavingPlayer = rooms[code].players[socket.id];
+  const room = rooms[code];
+  const leavingPlayer = room.players[socket.id];
   socket.leave(code);
-  delete rooms[code].players[socket.id];
-  const ids = Object.keys(rooms[code].players);
+  delete room.players[socket.id];
+  const ids = Object.keys(room.players);
   if (ids.length === 0) {
     delete rooms[code];
   } else {
-    if (rooms[code].hostId === socket.id) {
-      rooms[code].hostId = ids[0];
-      rooms[code].players[ids[0]].isHost = true;
+    if (room.hostId === socket.id) {
+      room.hostId = ids[0];
+      room.players[ids[0]].isHost = true;
     }
     if (leavingPlayer) {
       io.to(code).emit('chat_message', {
+        msgId: 'sys_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
         roomCode: code,
         system: true,
         text: `${leavingPlayer.name} a quitté le salon.`,
         timestamp: Date.now()
       });
     }
-    io.to(code).emit('room_update', rooms[code]);
+    io.to(code).emit('room_update', room);
+    if (room.status === 'playing') evaluateRemainingSurvivors(code);
   }
 }
 
@@ -95,12 +146,18 @@ function triggerRoomCountdown(code) {
   if (!room || room.status !== 'lobby') return;
   room.status = 'countdown';
   Object.values(room.players).forEach(p => {
-    Object.assign(p, { progress: 0, mistakes: 0, eliminated: false, finished: false, finishTime: null });
+    Object.assign(p, { progress: 0, mistakes: 0, eliminated: false, forfeited: false, finished: false, finishTime: null });
   });
-  const gameData = room.settings.gameType === 'minesweeper'
-    ? generateMinesweeper(Number(room.settings.mineSize || room.settings.gridSize) || 10, room.settings.mineDensity)
-    : generateSudoku(Number(room.settings.sudokuSize || room.settings.gridSize) || 9, room.settings.difficulty);
+  (room.settings.bots || []).forEach(b => {
+    Object.assign(b, { progress: 0, mistakes: 0, eliminated: false, forfeited: false, finishedTime: null });
+  });
 
+  const uniqueSeed = Math.floor(Math.random() * 1e9) ^ code.split('').reduce((acc, ch) => acc * 31 + ch.charCodeAt(0), 7);
+  const gameData = room.settings.gameType === 'minesweeper'
+    ? generateMinesweeper(Number(room.settings.mineSize || 10), room.settings.mineDensity, uniqueSeed)
+    : generateSudoku(Number(room.settings.sudokuSize || 9), room.settings.difficulty, uniqueSeed);
+
+  room.gameData = gameData;
   io.to(code).emit('countdown_start', { roomCode: code, seconds: 3, settings: room.settings });
   setTimeout(() => {
     if (!rooms[code] || rooms[code].status !== 'countdown') return;
@@ -134,8 +191,7 @@ io.on('connection', (socket) => {
           highlightConflicts: true,
           mineDensity: 'medium',
           minePenalty: 'eliminate',
-          botEnabled: false,
-          botDifficulty: 'intermediate'
+          bots: []
         },
         players: {}
       };
@@ -150,14 +206,16 @@ io.on('connection', (socket) => {
       progress: 0,
       mistakes: 0,
       eliminated: false,
+      forfeited: false,
       finished: false,
       finishTime: null
     };
 
     io.to(code).emit('chat_message', {
+      msgId: 'sys_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
       roomCode: code,
       system: true,
-      text: `${name} a rejoint le salon.`,
+      text: `${name} a rejoint le salon 🌸`,
       timestamp: Date.now()
     });
     io.to(code).emit('room_update', rooms[code]);
@@ -169,17 +227,18 @@ io.on('connection', (socket) => {
     if (socket.data.roomCode === code) socket.data.roomCode = null;
   });
 
-  socket.on('chat_message', ({ roomCode, senderId, senderName, text }) => {
+  socket.on('chat_message', ({ msgId, roomCode, senderId, senderName, text, timestamp }) => {
     const code = (roomCode || socket.data.roomCode || '').toUpperCase().trim();
     if (!code || !rooms[code] || !text) return;
     const cleanText = String(text).trim().slice(0, 140);
     if (!cleanText) return;
-    io.to(code).emit('chat_message', {
+    socket.to(code).emit('chat_message', {
+      msgId: msgId || ('srv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
       roomCode: code,
       senderId: senderId || socket.id,
       senderName: (senderName || 'Joueur').slice(0, 14),
       text: cleanText,
-      timestamp: Date.now()
+      timestamp: timestamp || Date.now()
     });
   });
 
@@ -199,8 +258,8 @@ io.on('connection', (socket) => {
     io.to(code).emit('room_update', room);
 
     const humans = Object.values(room.players);
-    const totalParticipants = humans.length + (room.settings.botEnabled ? 1 : 0);
-    if (totalParticipants >= 2 && humans.every(p => p.ready)) {
+    const botsCount = (room.settings.bots || []).length;
+    if (humans.length + botsCount >= 2 && humans.every(p => p.ready)) {
       triggerRoomCountdown(code);
     }
   });
@@ -218,23 +277,54 @@ io.on('connection', (socket) => {
     const room = rooms[code];
     if (!room || !room.players[socket.id]) return;
     Object.assign(room.players[socket.id], { progress, mistakes, eliminated: Boolean(eliminated) });
-    io.to(code).emit('players_progress', { roomCode: code, players: room.players });
+    io.to(code).emit('players_progress', { roomCode: code, players: room.players, bots: room.settings.bots || [] });
+    if (eliminated) evaluateRemainingSurvivors(code);
   });
 
-  socket.on('player_won', ({ roomCode, elapsedMs }) => {
+  socket.on('bot_progress', ({ roomCode, bots }) => {
+    const code = (roomCode || '').toUpperCase().trim();
+    const room = rooms[code];
+    if (!room || room.hostId !== socket.id || !Array.isArray(bots)) return;
+    room.settings.bots = bots;
+    io.to(code).emit('players_progress', { roomCode: code, players: room.players, bots });
+    evaluateRemainingSurvivors(code);
+  });
+
+  socket.on('forfeit_game', ({ roomCode }) => {
+    const code = (roomCode || '').toUpperCase().trim();
+    const room = rooms[code];
+    if (!room || !room.players[socket.id]) return;
+    const p = room.players[socket.id];
+    p.eliminated = true;
+    p.forfeited = true;
+    p.ready = false;
+    io.to(code).emit('chat_message', {
+      msgId: 'sys_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      roomCode: code,
+      system: true,
+      text: `🏳️ ${p.name} a abandonné la manche.`,
+      timestamp: Date.now()
+    });
+    io.to(code).emit('players_progress', { roomCode: code, players: room.players, bots: room.settings.bots || [] });
+    evaluateRemainingSurvivors(code);
+  });
+
+  socket.on('player_won', ({ roomCode, winnerId, winnerName, elapsedMs }) => {
     const code = (roomCode || '').toUpperCase().trim();
     const room = rooms[code];
     if (!room || room.status === 'finished') return;
     room.status = 'finished';
-    const player = room.players[socket.id];
+    const wId = winnerId || socket.id;
+    const player = room.players[wId];
     const finalTime = elapsedMs || (Date.now() - room.startTime);
     if (player) Object.assign(player, { progress: 100, finished: true, finishTime: finalTime });
     io.to(code).emit('game_over', {
       roomCode: code,
-      winnerId: socket.id,
-      winnerName: player ? player.name : 'Vainqueur',
+      winnerId: wId,
+      winnerName: winnerName || (player ? player.name : 'Vainqueur'),
       elapsedMs: finalTime,
-      players: room.players
+      players: room.players,
+      bots: room.settings.bots || []
     });
   });
 
@@ -242,13 +332,12 @@ io.on('connection', (socket) => {
     const code = (roomCode || '').toUpperCase().trim();
     const room = rooms[code];
     if (!room) return;
-    room.status = 'lobby';
-    Object.values(room.players).forEach(p => {
-      p.ready = false;
-      p.progress = 0;
-      p.eliminated = false;
-      p.finished = false;
-    });
+    if (room.status === 'finished') {
+      room.status = 'lobby';
+      Object.values(room.players).forEach(p => {
+        Object.assign(p, { ready: false, progress: 0, eliminated: false, forfeited: false, finished: false });
+      });
+    }
     io.to(code).emit('room_update', room);
   });
 
