@@ -1,0 +1,3733 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Duel Arcade Kawaii — Sudoku, Démineur & Queens</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts : Fredoka & Nunito -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <!-- Socket.IO Client 4.7.5 -->
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Fredoka', 'sans-serif'],
+            sans: ['Nunito', 'sans-serif']
+          },
+          colors: {
+            cream: '#FFF9F5',
+            cocoa: '#4A3B47',
+            sakura: {
+              50: '#FFF0F6',
+              100: '#FFE3EE',
+              200: '#FFC2DC',
+              300: '#FF94C2',
+              400: '#FF66A8',
+              500: '#F43F8E'
+            },
+            lavender: {
+              50: '#F5F3FF',
+              100: '#EDE9FE',
+              200: '#DDD6FE',
+              300: '#C4B5FD',
+              400: '#A78BFA',
+              500: '#8B5CF6'
+            },
+            mint: {
+              50: '#ECFDF5',
+              100: '#D1FAE5',
+              200: '#A7F3D0',
+              400: '#34D399',
+              500: '#10B981'
+            },
+            peach: {
+              50: '#FFF7ED',
+              100: '#FFEDD5',
+              200: '#FED7AA',
+              400: '#FB923C',
+              500: '#F97316'
+            }
+          },
+          boxShadow: {
+            kawaii: '0 8px 24px -4px rgba(244, 63, 142, 0.14), 0 4px 10px -2px rgba(139, 92, 246, 0.08)',
+            btn: '0 4px 0 rgba(74, 59, 71, 0.14)'
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #FFF9F5;
+      color: #4A3B47;
+      font-family: 'Nunito', sans-serif;
+      overflow-x: hidden;
+      min-height: 100dvh;
+    }
+    .font-display {
+      font-family: 'Fredoka', sans-serif;
+    }
+    /* Auras pastel d'arrière-plan */
+    .kawaii-bg {
+      background-color: #FFF9F5;
+      background-image:
+        radial-gradient(circle at 12% 10%, rgba(255, 194, 220, 0.45) 0%, transparent 36%),
+        radial-gradient(circle at 88% 15%, rgba(221, 214, 254, 0.48) 0%, transparent 38%),
+        radial-gradient(circle at 20% 88%, rgba(167, 243, 208, 0.36) 0%, transparent 40%),
+        radial-gradient(circle at 85% 85%, rgba(254, 215, 170, 0.42) 0%, transparent 38%);
+    }
+    .btn-bounce {
+      transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s ease, filter 0.14s ease;
+    }
+    .btn-bounce:active {
+      transform: translateY(2px) scale(0.97);
+    }
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-6px) rotate(3deg); }
+    }
+    .animate-float {
+      animation: floatSlow 3.2s ease-in-out infinite;
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.82); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.24s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+    @keyframes shakeMochi {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-6px) rotate(-1deg); }
+      40% { transform: translateX(6px) rotate(1deg); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(4px); }
+    }
+    .shake-grid {
+      animation: shakeMochi 0.45s ease-in-out;
+    }
+    /* Empêcher le défilement tactile pendant le glissement sur Queens */
+    .queens-touch-lock {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    /* Barre de défilement douce */
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #FFC2DC;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="kawaii-bg min-h-dvh flex flex-col justify-between selection:bg-sakura-200 selection:text-cocoa">
+
+  <!-- =========================================================
+       EN-TÊTE GLOBAL (Toujours visible, compact mobile-first)
+       ========================================================= -->
+  <header class="sticky top-0 z-40 w-full backdrop-blur-md bg-white/80 border-b-2 border-sakura-100 px-3 py-2">
+    <div class="max-w-xl mx-auto flex items-center justify-between gap-2">
+      <!-- Logo & Titre -->
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-sakura-400 to-lavender-400 flex items-center justify-center text-white text-lg shadow-sm shrink-0">
+          🌸
+        </div>
+        <div class="min-w-0">
+          <h1 class="font-display font-bold text-base sm:text-lg leading-tight text-cocoa truncate">
+            Duel Arcade <span class="text-sakura-500">Kawaii</span>
+          </h1>
+          <div class="flex items-center gap-1.5">
+            <span id="conn-badge" class="inline-flex items-center gap-1 text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 truncate">
+              <span id="conn-dot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+              <span id="conn-text">Réveil serveur...</span>
+            </span>
+            <button id="btn-retry-conn" type="button" title="Retenter la connexion en ligne"
+              class="btn-bounce text-xs font-extrabold px-2 py-0.5 rounded-full bg-lavender-100 hover:bg-lavender-200 text-lavender-500 border border-lavender-200">
+              ↻
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bouton Serveur toujours visible -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btn-open-server-modal" type="button"
+          class="btn-bounce inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-lavender-100 hover:bg-lavender-200 text-cocoa font-extrabold text-xs border-2 border-lavender-200 shadow-sm">
+          <span>☁️</span>
+          <span>Serveur</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       ZONE DE NOTIFICATIONS (Toast Kawaii)
+       ========================================================= -->
+  <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-sm pointer-events-none flex flex-col gap-2"></div>
+
+  <!-- =========================================================
+       CONTENEUR PRINCIPAL
+       ========================================================= -->
+  <main class="flex-1 w-full max-w-xl mx-auto px-3 py-3 sm:py-4 flex flex-col gap-3">
+
+    <!-- =======================================================
+         ÉCRAN 1 : ACCUEIL (Créer / Rejoindre un salon)
+         ======================================================= -->
+    <section id="view-home" class="flex flex-col gap-3.5 animate-pop">
+      <!-- Carte Bannière -->
+      <div class="bg-white/95 rounded-3xl p-4 sm:p-5 border-2 border-sakura-100 shadow-kawaii text-center relative overflow-hidden">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sakura-50 border border-sakura-200 text-sakura-500 text-xs font-extrabold mb-2">
+          <span>🍡</span>
+          <span>Multijoueur Temps Réel & Bots IA</span>
+        </div>
+        <h2 class="font-display text-2xl sm:text-3xl font-bold text-cocoa leading-tight">
+          Affronte tes amis en duel pastel !
+        </h2>
+        <p class="text-xs sm:text-sm text-cocoa/75 font-bold mt-1">
+          Sudoku 🌸 • Démineur 💣 • Queens 👑
+        </p>
+        <div class="flex justify-center gap-3 mt-3 text-2xl">
+          <span class="animate-float" style="animation-delay: 0s;">🍡</span>
+          <span class="animate-float" style="animation-delay: 0.4s;">🍮</span>
+          <span class="animate-float" style="animation-delay: 0.8s;">🍵</span>
+          <span class="animate-float" style="animation-delay: 1.2s;">👑</span>
+        </div>
+      </div>
+
+      <!-- Carte Pseudo -->
+      <div class="bg-white/95 rounded-3xl p-4 border-2 border-lavender-100 shadow-kawaii">
+        <label for="input-player-name" class="block text-xs font-extrabold uppercase tracking-wider text-lavender-500 mb-1.5">
+          ✨ Ton pseudo kawaii
+        </label>
+        <div class="flex items-center gap-2">
+          <input id="input-player-name" type="text" maxlength="16" placeholder="Ex: MochiChan"
+            class="w-full px-3.5 py-2.5 rounded-2xl bg-cream border-2 border-lavender-200 focus:border-sakura-400 focus:outline-none font-extrabold text-sm text-cocoa" />
+          <button id="btn-random-name" type="button" title="Pseudo aléatoire"
+            class="btn-bounce shrink-0 px-3 py-2.5 rounded-2xl bg-lavender-100 hover:bg-lavender-200 border-2 border-lavender-200 text-base">
+            🎲
+          </button>
+        </div>
+      </div>
+
+      <!-- Actions Créer / Rejoindre -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <!-- Créer -->
+        <div class="bg-white/95 rounded-3xl p-4 border-2 border-sakura-100 shadow-kawaii flex flex-col justify-between gap-3">
+          <div>
+            <div class="text-lg font-display font-bold text-cocoa flex items-center gap-1.5">
+              <span>🎀</span>
+              <span>Nouveau salon</span>
+            </div>
+            <p class="text-xs font-bold text-cocoa/70 mt-1">
+              Choisis le jeu, les règles, la fin de partie et ajoute jusqu'à 3 Bots IA.
+            </p>
+          </div>
+          <button id="btn-create-room" type="button"
+            class="btn-bounce w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-sakura-400 to-sakura-500 text-white font-display font-bold text-base shadow-btn">
+            ✨ Créer un salon
+          </button>
+        </div>
+
+        <!-- Rejoindre -->
+        <div class="bg-white/95 rounded-3xl p-4 border-2 border-mint-100 shadow-kawaii flex flex-col justify-between gap-3">
+          <div>
+            <div class="text-lg font-display font-bold text-cocoa flex items-center gap-1.5">
+              <span>🔑</span>
+              <span>Rejoindre un ami</span>
+            </div>
+            <input id="input-room-code" type="text" maxlength="6" placeholder="CODE (ex: MOCHI)"
+              class="mt-2 w-full px-3.5 py-2 rounded-2xl bg-mint-50/70 border-2 border-mint-200 focus:border-mint-400 focus:outline-none font-display font-bold text-center tracking-widest uppercase text-base text-cocoa" />
+          </div>
+          <button id="btn-join-room" type="button"
+            class="btn-bounce w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-mint-400 to-mint-500 text-white font-display font-bold text-base shadow-btn">
+            🚀 Rejoindre
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================
+         ÉCRAN 2 : SALON D'ATTENTE & CONFIGURATION
+         ======================================================= -->
+    <section id="view-lobby" class="hidden flex-col gap-3 animate-pop">
+      <!-- Bandeau Code Salon + Quitter -->
+      <div class="bg-white/95 rounded-3xl p-3.5 border-2 border-sakura-100 shadow-kawaii flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="px-3 py-1.5 rounded-2xl bg-sakura-50 border-2 border-sakura-200 flex items-center gap-2">
+            <span class="text-[11px] font-extrabold text-sakura-500 uppercase">Salon</span>
+            <span id="lobby-room-code" class="font-display font-bold text-lg tracking-widest text-cocoa">----</span>
+          </div>
+          <button id="btn-copy-code" type="button"
+            class="btn-bounce px-2.5 py-1.5 rounded-xl bg-lavender-100 hover:bg-lavender-200 text-lavender-500 font-extrabold text-xs border border-lavender-200">
+            📋 Copier
+          </button>
+        </div>
+
+        <button id="btn-leave-room" type="button"
+          class="btn-bounce px-3 py-1.5 rounded-2xl bg-rose-100 hover:bg-rose-200 text-rose-600 font-extrabold text-xs border border-rose-200 shrink-0">
+          🚪 Quitter
+        </button>
+      </div>
+
+      <!-- ENCART SPECTATEUR EN DIRECT (Visible si une manche est en cours pendant qu'on est au salon) -->
+      <div id="lobby-spectator-box" class="hidden bg-gradient-to-r from-amber-50 to-sakura-50 rounded-3xl p-3.5 border-2 border-amber-200 shadow-kawaii">
+        <div class="flex items-center justify-between mb-2">
+          <span class="font-display font-bold text-sm text-amber-800 flex items-center gap-1.5">
+            <span>👀</span>
+            <span>Partie en cours — Suivi en direct</span>
+          </span>
+          <span id="spectator-timer" class="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-white text-amber-700 border border-amber-200">
+            00:00
+          </span>
+        </div>
+        <div id="spectator-players-list" class="flex flex-col gap-1.5"></div>
+      </div>
+
+      <!-- Liste des Joueurs & Bouton Prêt -->
+      <div class="bg-white/95 rounded-3xl p-3.5 border-2 border-lavender-100 shadow-kawaii flex flex-col gap-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="font-display font-bold text-base text-cocoa flex items-center gap-1.5">
+            <span>🧸</span>
+            <span>Participants (<span id="lobby-player-count">1</span>)</span>
+          </h3>
+          <span id="lobby-ready-hint" class="text-[11px] font-extrabold text-lavender-500">
+            Départ auto quand tous sont prêts ✨
+          </span>
+        </div>
+
+        <div id="lobby-players-list" class="flex flex-col gap-2"></div>
+
+        <!-- Bouton Je suis prêt -->
+        <button id="btn-toggle-ready" type="button"
+          class="btn-bounce w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-mint-400 to-mint-500 text-white font-display font-bold text-base shadow-btn flex items-center justify-center gap-2 mt-1">
+          <span id="btn-ready-icon">✨</span>
+          <span id="btn-ready-text">Je suis prêt !</span>
+        </button>
+      </div>
+
+      <!-- Gestion des Bots IA (Jusqu'à 3 bots) -->
+      <div class="bg-white/95 rounded-3xl p-3.5 border-2 border-peach-100 shadow-kawaii flex flex-col gap-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h3 class="font-display font-bold text-sm sm:text-base text-cocoa flex items-center gap-1.5">
+              <span>🤖</span>
+              <span>Bots IA (<span id="bot-count">0</span>/3)</span>
+            </h3>
+            <p class="text-[11px] font-bold text-cocoa/65">Ajoute des rivaux kawaii pour t'entraîner</p>
+          </div>
+          <button id="btn-add-bot" type="button"
+            class="btn-bounce px-3 py-1.5 rounded-2xl bg-peach-100 hover:bg-peach-200 text-peach-500 font-extrabold text-xs border border-peach-200 shrink-0">
+            + Bot IA 🍡
+          </button>
+        </div>
+
+        <div id="lobby-bots-list" class="flex flex-col gap-2"></div>
+      </div>
+
+      <!-- Paramètres du Salon -->
+      <div class="bg-white/95 rounded-3xl p-3.5 border-2 border-sakura-100 shadow-kawaii flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <h3 class="font-display font-bold text-base text-cocoa flex items-center gap-1.5">
+            <span>⚙️</span>
+            <span>Règles de la partie</span>
+          </h3>
+          <span id="host-only-badge" class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-sakura-50 text-sakura-500 border border-sakura-200">
+            Hôte uniquement
+          </span>
+        </div>
+
+        <!-- Sélecteur de Mini-Jeu -->
+        <div class="grid grid-cols-3 gap-2" id="game-selector-group">
+          <button type="button" data-game="sudoku"
+            class="game-choice-btn btn-bounce py-2.5 px-2 rounded-2xl border-2 font-display font-bold text-xs sm:text-sm flex flex-col items-center gap-1 bg-sakura-100 border-sakura-400 text-cocoa">
+            <span class="text-xl">🌸</span>
+            <span>Sudoku</span>
+          </button>
+          <button type="button" data-game="minesweeper"
+            class="game-choice-btn btn-bounce py-2.5 px-2 rounded-2xl border-2 font-display font-bold text-xs sm:text-sm flex flex-col items-center gap-1 bg-cream border-lavender-200 text-cocoa/75">
+            <span class="text-xl">💣</span>
+            <span>Démineur</span>
+          </button>
+          <button type="button" data-game="queens"
+            class="game-choice-btn btn-bounce py-2.5 px-2 rounded-2xl border-2 font-display font-bold text-xs sm:text-sm flex flex-col items-center gap-1 bg-cream border-lavender-200 text-cocoa/75">
+            <span class="text-xl">👑</span>
+            <span>Queens</span>
+          </button>
+        </div>
+
+        <!-- Grille de paramètres -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <!-- Taille -->
+          <div>
+            <label for="select-grid-size" class="block text-[11px] font-extrabold text-cocoa/75 mb-1">📐 Taille grille</label>
+            <select id="select-grid-size"
+              class="w-full px-2.5 py-2 rounded-xl bg-cream border-2 border-lavender-200 text-xs font-extrabold text-cocoa focus:outline-none">
+              <option value="4">4×4 (Mini)</option>
+              <option value="6" selected>6×6 (Classique)</option>
+              <option value="9">9×9 (Grand)</option>
+            </select>
+          </div>
+
+          <!-- Difficulté -->
+          <div>
+            <label for="select-difficulty" class="block text-[11px] font-extrabold text-cocoa/75 mb-1">🔥 Difficulté</label>
+            <select id="select-difficulty"
+              class="w-full px-2.5 py-2 rounded-xl bg-cream border-2 border-lavender-200 text-xs font-extrabold text-cocoa focus:outline-none">
+              <option value="easy">🍬 Facile</option>
+              <option value="medium" selected>⚖️ Moyen</option>
+              <option value="hard">🌶️ Difficile</option>
+            </select>
+          </div>
+
+          <!-- Erreurs autorisées -->
+          <div>
+            <label for="select-max-errors" class="block text-[11px] font-extrabold text-cocoa/75 mb-1">💔 Erreurs max</label>
+            <select id="select-max-errors"
+              class="w-full px-2.5 py-2 rounded-xl bg-cream border-2 border-lavender-200 text-xs font-extrabold text-cocoa focus:outline-none">
+              <option value="1">1 erreur (Mort subite)</option>
+              <option value="3" selected>3 erreurs</option>
+              <option value="5">5 erreurs</option>
+              <option value="-1">Illimité (∞)</option>
+            </select>
+          </div>
+
+          <!-- Indices autorisés -->
+          <div>
+            <label for="select-max-hints" class="block text-[11px] font-extrabold text-cocoa/75 mb-1">💡 Indices / Aides</label>
+            <select id="select-max-hints"
+              class="w-full px-2.5 py-2 rounded-xl bg-cream border-2 border-lavender-200 text-xs font-extrabold text-cocoa focus:outline-none">
+              <option value="0">0 (Aucun)</option>
+              <option value="1">1 indice</option>
+              <option value="2" selected>2 indices</option>
+              <option value="3">3 indices</option>
+              <option value="5">5 indices</option>
+              <option value="-1">Illimité (∞)</option>
+            </select>
+          </div>
+
+          <!-- Mode de fin de partie (NOUVEAU) -->
+          <div class="col-span-2">
+            <label for="select-end-mode" class="block text-[11px] font-extrabold text-cocoa/75 mb-1">🏁 Fin de partie</label>
+            <select id="select-end-mode"
+              class="w-full px-2.5 py-2 rounded-xl bg-cream border-2 border-sakura-200 text-xs font-extrabold text-cocoa focus:outline-none">
+              <option value="first_win" selected>🏆 1er arrivé gagne (arrête la manche pour tous)</option>
+              <option value="continue_after_win">🏃 Les autres continuent (chacun finit sa grille)</option>
+            </select>
+          </div>
+
+          <!-- Bonus / Malus Actifs -->
+          <div>
+            <label for="select-powerups" class="block text-[11px] font-extrabold text-cocoa/75 mb-1">⚡ Bonus / Malus</label>
+            <select id="select-powerups"
+              class="w-full px-2.5 py-2 rounded-xl bg-cream border-2 border-lavender-200 text-xs font-extrabold text-cocoa focus:outline-none">
+              <option value="true" selected>🎁 Activés</option>
+              <option value="false">🚫 Désactivés</option>
+            </select>
+          </div>
+
+          <!-- Fréquence des Bonus (NOUVEAU) -->
+          <div id="powerup-freq-wrapper">
+            <label for="select-powerup-freq" class="block text-[11px] font-extrabold text-cocoa/75 mb-1">⏱️ Fréquence bonus</label>
+            <select id="select-powerup-freq"
+              class="w-full px-2.5 py-2 rounded-xl bg-cream border-2 border-amber-200 text-xs font-extrabold text-cocoa focus:outline-none">
+              <option value="low">🐢 Rare (20-28s)</option>
+              <option value="medium" selected>⚖️ Normale (13-19s)</option>
+              <option value="high">⚡ Fréquente (7-11s)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Classement Courant du Salon -->
+      <div class="bg-white/95 rounded-3xl p-3.5 border-2 border-mint-100 shadow-kawaii flex flex-col gap-2">
+        <h3 class="font-display font-bold text-base text-cocoa flex items-center gap-1.5">
+          <span>🏆</span>
+          <span>Classement du salon</span>
+        </h3>
+        <div id="lobby-standings-list" class="flex flex-col gap-1.5 text-xs">
+          <div class="text-cocoa/60 font-bold italic py-1">Aucune manche terminée pour le moment.</div>
+        </div>
+      </div>
+
+      <!-- Accordéon 1 : Historique des parties précédentes -->
+      <div class="bg-white/95 rounded-3xl border-2 border-lavender-100 shadow-kawaii overflow-hidden">
+        <button id="btn-toggle-history" type="button"
+          class="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-lavender-50/50 transition">
+          <div class="flex items-center gap-2">
+            <span class="text-base">📜</span>
+            <span class="font-display font-bold text-sm sm:text-base text-cocoa">Historique des parties</span>
+            <span id="history-count-badge" class="px-2 py-0.5 rounded-full bg-lavender-100 text-lavender-500 text-xs font-extrabold">0</span>
+          </div>
+          <span id="history-chevron" class="text-xs font-extrabold text-lavender-500 transition-transform">▼</span>
+        </button>
+        <div id="history-panel" class="hidden px-3.5 pb-3.5 border-t border-lavender-100 flex flex-col gap-2 max-h-60 overflow-y-auto pt-2.5">
+          <div id="lobby-history-list" class="flex flex-col gap-2 text-xs">
+            <div class="text-cocoa/60 font-bold italic">Aucune partie enregistrée dans ce salon.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Accordéon 2 : Chat du Salon -->
+      <div class="bg-white/95 rounded-3xl border-2 border-sakura-100 shadow-kawaii overflow-hidden">
+        <button id="btn-toggle-chat" type="button"
+          class="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-sakura-50/50 transition">
+          <div class="flex items-center gap-2">
+            <span class="text-base">💬</span>
+            <span class="font-display font-bold text-sm sm:text-base text-cocoa">Chat du salon</span>
+            <span id="chat-unread-badge" class="hidden px-2 py-0.5 rounded-full bg-sakura-500 text-white text-xs font-extrabold">0</span>
+          </div>
+          <span id="chat-chevron" class="text-xs font-extrabold text-sakura-500 transition-transform">▼</span>
+        </button>
+
+        <div id="chat-panel" class="hidden px-3.5 pb-3.5 border-t border-sakura-100 flex flex-col gap-2 pt-2.5">
+          <div id="chat-messages" class="h-40 overflow-y-auto flex flex-col gap-1.5 pr-1 text-xs"></div>
+
+          <!-- Réactions rapides -->
+          <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+            <button type="button" data-quick="Coucou ! 🌸" class="quick-chat-btn btn-bounce shrink-0 px-2.5 py-1 rounded-full bg-sakura-50 border border-sakura-200 text-[11px] font-extrabold text-cocoa">Coucou ! 🌸</button>
+            <button type="button" data-quick="Bonne chance ✨" class="quick-chat-btn btn-bounce shrink-0 px-2.5 py-1 rounded-full bg-lavender-50 border border-lavender-200 text-[11px] font-extrabold text-cocoa">Bonne chance ✨</button>
+            <button type="button" data-quick="GG ! 🎉" class="quick-chat-btn btn-bounce shrink-0 px-2.5 py-1 rounded-full bg-mint-50 border border-mint-200 text-[11px] font-extrabold text-cocoa">GG ! 🎉</button>
+            <button type="button" data-quick="Revanche ? 🔥" class="quick-chat-btn btn-bounce shrink-0 px-2.5 py-1 rounded-full bg-peach-50 border border-peach-200 text-[11px] font-extrabold text-cocoa">Revanche ? 🔥</button>
+          </div>
+
+          <form id="chat-form" class="flex items-center gap-1.5">
+            <input id="chat-input" type="text" maxlength="160" placeholder="Écris un petit mot..."
+              class="flex-1 px-3 py-2 rounded-2xl bg-cream border-2 border-sakura-200 focus:border-sakura-400 focus:outline-none text-xs font-bold text-cocoa" />
+            <button type="submit"
+              class="btn-bounce px-3.5 py-2 rounded-2xl bg-sakura-500 text-white font-extrabold text-xs shadow-sm">
+              Envoyer
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================
+         ÉCRAN 3 : JEU EN DIRECT & PODIUM
+         ======================================================= -->
+    <section id="view-game" class="hidden flex-col gap-2.5 animate-pop">
+      <!-- Barre d'infos partie (Chrono, Erreurs, Indice, Abandon) -->
+      <div class="bg-white/95 rounded-3xl p-2.5 sm:p-3 border-2 border-sakura-100 shadow-kawaii flex items-center justify-between gap-1.5">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span id="game-title-badge" class="font-display font-bold text-xs sm:text-sm px-2.5 py-1 rounded-2xl bg-sakura-100 text-sakura-500">
+            🌸 Sudoku
+          </span>
+          <span id="game-timer" class="font-display font-bold text-sm sm:text-base text-cocoa bg-cream px-2.5 py-1 rounded-2xl border border-lavender-200">
+            00:00
+          </span>
+          <span id="game-errors-badge" class="text-xs font-extrabold px-2 py-1 rounded-2xl bg-rose-50 text-rose-600 border border-rose-200">
+            💔 0/3
+          </span>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <!-- Bouton Indice -->
+          <button id="btn-use-hint" type="button"
+            class="btn-bounce px-2.5 py-1.5 rounded-2xl bg-amber-100 hover:bg-amber-200 text-amber-800 font-extrabold text-xs border border-amber-300 flex items-center gap-1">
+            <span>💡</span>
+            <span id="hint-count-label">2</span>
+          </button>
+
+          <!-- Bouton Abandonner -->
+          <button id="btn-forfeit" type="button"
+            class="btn-bounce px-2.5 py-1.5 rounded-2xl bg-rose-100 hover:bg-rose-200 text-rose-600 font-extrabold text-xs border border-rose-200">
+            🏳️ Abandonner
+          </button>
+        </div>
+      </div>
+
+      <!-- Bannière d'attente si le joueur a fini en mode "Les autres continuent" -->
+      <div id="self-finished-banner" class="hidden bg-gradient-to-r from-mint-100 via-sakura-50 to-lavender-100 rounded-3xl p-3.5 border-2 border-mint-400 shadow-kawaii flex flex-col sm:flex-row items-center justify-between gap-2.5 animate-pop">
+        <div class="text-center sm:text-left">
+          <div id="self-finished-title" class="font-display font-bold text-sm sm:text-base text-cocoa">
+            🥇 Tu as terminé en 00:00 !
+          </div>
+          <p class="text-xs font-bold text-cocoa/75">
+            En attente que les autres joueurs terminent leur grille...
+          </p>
+        </div>
+        <button id="btn-spectate-lobby" type="button"
+          class="btn-bounce shrink-0 px-3.5 py-2 rounded-2xl bg-white hover:bg-lavender-50 text-lavender-500 font-extrabold text-xs border-2 border-lavender-200 shadow-sm">
+          👀 Retourner au salon en spectateur
+        </button>
+      </div>
+
+      <!-- Barres de progression en direct (Tous joueurs humains + Bots) -->
+      <div class="bg-white/95 rounded-3xl p-2.5 sm:p-3 border-2 border-lavender-100 shadow-kawaii">
+        <div id="live-progress-bars" class="flex flex-col gap-1.5"></div>
+      </div>
+
+      <!-- Bulle Bonus / Malus flottante -->
+      <div id="powerup-spawn-area" class="hidden">
+        <button id="btn-claim-powerup" type="button"
+          class="btn-bounce w-full py-2.5 px-4 rounded-2xl bg-gradient-to-r from-amber-300 via-sakura-300 to-lavender-300 text-cocoa font-display font-bold text-sm border-2 border-white shadow-kawaii flex items-center justify-center gap-2 animate-bounce">
+          <span>🎁</span>
+          <span>Bulle Surprise Kawaii ! Appuie vite !</span>
+          <span>✨</span>
+        </button>
+      </div>
+
+      <!-- Conteneur principal du Plateau de Jeu -->
+      <div id="game-board-wrapper" class="bg-white/95 rounded-3xl p-3 sm:p-4 border-2 border-sakura-100 shadow-kawaii flex flex-col items-center gap-3 relative">
+        <!-- Overlay Nuage Malus temporaire -->
+        <div id="malus-cloud-overlay" class="hidden pointer-events-none absolute inset-0 z-20 rounded-3xl bg-white/75 backdrop-blur-[3px] flex flex-col items-center justify-center text-center p-4">
+          <span class="text-4xl animate-bounce">☁️</span>
+          <span class="font-display font-bold text-base text-cocoa mt-1">Nuage Kawaii !</span>
+          <span class="text-xs font-bold text-cocoa/70">Un rival a envoyé un petit brouillard (3s)...</span>
+        </div>
+
+        <!-- Plateau dynamique (Sudoku / Démineur / Queens) -->
+        <div id="game-board" class="w-full flex justify-center"></div>
+
+        <!-- Contrôles spécifiques sous la grille -->
+        <!-- 1. Pavé numérique Sudoku -->
+        <div id="sudoku-controls" class="hidden w-full flex flex-col gap-2">
+          <div id="sudoku-numpad" class="grid grid-cols-5 sm:grid-cols-9 gap-1.5 w-full"></div>
+          <div class="flex justify-center">
+            <button id="btn-sudoku-erase" type="button"
+              class="btn-bounce px-4 py-2 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-extrabold text-xs border border-rose-200">
+              🧹 Effacer la case
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. Contrôles Démineur -->
+        <div id="minesweeper-controls" class="hidden w-full flex items-center justify-between gap-2 bg-cream p-2 rounded-2xl border border-lavender-200">
+          <span id="mine-flags-counter" class="text-xs font-extrabold text-cocoa px-2">
+            🚩 0 / 10
+          </span>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-mine-mode-dig" type="button"
+              class="btn-bounce px-3 py-2 rounded-xl bg-mint-400 text-white font-extrabold text-xs shadow-sm">
+              ⛏️ Creuser
+            </button>
+            <button id="btn-mine-mode-flag" type="button"
+              class="btn-bounce px-3 py-2 rounded-xl bg-white text-cocoa font-extrabold text-xs border border-lavender-200">
+              🚩 Drapeau
+            </button>
+          </div>
+        </div>
+
+        <!-- 3. Contrôles Queens -->
+        <div id="queens-controls" class="hidden w-full flex flex-col gap-2">
+          <div class="flex items-center justify-between gap-2 bg-cream p-2 rounded-2xl border border-lavender-200">
+            <span class="text-[11px] font-bold text-cocoa/80">
+              Tap : <b class="text-rose-500">❌</b> → <b class="text-amber-500">👑</b> • Glisser : tracer <b class="text-rose-500">❌</b>
+            </span>
+            <button id="btn-queens-autox" type="button"
+              class="btn-bounce shrink-0 px-3 py-1.5 rounded-xl bg-lavender-100 hover:bg-lavender-200 text-lavender-500 font-extrabold text-xs border border-lavender-200">
+              ✨ Auto-❌
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- =========================================================
+       OVERLAY COMPTE À REBOURS (3... 2... 1... GO!)
+       ========================================================= -->
+  <div id="countdown-overlay" class="hidden fixed inset-0 z-50 bg-cocoa/45 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl p-6 sm:p-8 border-4 border-sakura-200 shadow-kawaii text-center max-w-xs w-full animate-pop">
+      <div class="text-3xl mb-2">🎀</div>
+      <div id="countdown-subtitle" class="text-xs font-extrabold uppercase tracking-wider text-sakura-500">
+        Prépare-toi !
+      </div>
+      <div id="countdown-number" class="font-display font-bold text-6xl text-cocoa my-2">
+        3
+      </div>
+      <div id="countdown-game-info" class="text-xs font-bold text-cocoa/75">
+        🌸 Sudoku 6×6
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODALE PODIUM DE FIN DE MANCHE
+       ========================================================= -->
+  <div id="podium-modal" class="hidden fixed inset-0 z-50 bg-cocoa/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl p-5 border-4 border-sakura-200 shadow-kawaii max-w-md w-full flex flex-col gap-3.5 animate-pop">
+      <div class="text-center">
+        <div class="text-4xl mb-1">🏆</div>
+        <h3 class="font-display font-bold text-2xl text-cocoa">Fin de la manche !</h3>
+        <p id="podium-winner-text" class="text-sm font-extrabold text-sakura-500 mt-0.5">
+          Vainqueur : MochiChan
+        </p>
+      </div>
+
+      <div id="podium-results-list" class="flex flex-col gap-2 max-h-60 overflow-y-auto"></div>
+
+      <button id="btn-podium-back-lobby" type="button"
+        class="btn-bounce w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-sakura-400 to-lavender-400 text-white font-display font-bold text-base shadow-btn">
+        🎀 Retourner au salon
+      </button>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODALE CODE SERVEUR (server.js complet & copiable)
+       ========================================================= -->
+  <div id="server-modal" class="hidden fixed inset-0 z-50 bg-cocoa/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-3xl p-4 sm:p-5 border-4 border-lavender-200 shadow-kawaii max-w-lg w-full max-h-[88dvh] flex flex-col gap-3 animate-pop">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h3 class="font-display font-bold text-lg text-cocoa flex items-center gap-1.5">
+            <span>☁️</span>
+            <span>Code Backend (server.js)</span>
+          </h3>
+          <p class="text-[11px] font-bold text-cocoa/70">
+            Serveur Render : <span class="text-lavender-500">https://duel-arcade.onrender.com</span>
+          </p>
+        </div>
+        <button id="btn-close-server-modal" type="button"
+          class="btn-bounce w-8 h-8 rounded-full bg-rose-100 text-rose-600 font-extrabold text-sm">
+          ✕
+        </button>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 bg-lavender-50 p-2.5 rounded-2xl border border-lavender-200">
+        <span class="text-xs font-extrabold text-cocoa">Copie ce code dans ton <b>server.js</b> sur GitHub :</span>
+        <button id="btn-copy-server-code" type="button"
+          class="btn-bounce shrink-0 px-3 py-1.5 rounded-xl bg-lavender-500 text-white font-extrabold text-xs shadow-sm">
+          📋 Copier server.js
+        </button>
+      </div>
+
+      <textarea id="server-code-textarea" readonly
+        class="w-full flex-1 min-h-[240px] p-3 rounded-2xl bg-cocoa text-cream font-mono text-[11px] leading-relaxed focus:outline-none resize-none"></textarea>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       SCRIPT PRINCIPAL DE L'APPLICATION
+       ========================================================= -->
+  <script>
+    (() => {
+      'use strict';
+
+      const SERVER_URL = 'https://duel-arcade.onrender.com';
+
+      const KAWAII_NAMES = [
+        'MochiChan', 'PuddingPop', 'SakuraBunny', 'MatchaBear',
+        'YuzuFox', 'DangoStar', 'ChibiCloud', 'MelonSoda', 'NekoMimi', 'BobaCat'
+      ];
+
+      const BOT_PROFILES = [
+        { id: 'bot-1', name: 'Mochi Bot 🍡', defaultDiff: 'easy' },
+        { id: 'bot-2', name: 'Pudding Bot 🍮', defaultDiff: 'medium' },
+        { id: 'bot-3', name: 'Matcha Bot 🍵', defaultDiff: 'hard' }
+      ];
+
+      const QUEENS_PALETTE = [
+        { bg: '#FFD6E7', border: '#FF94C2' }, // Rose sakura
+        { bg: '#E0D7FF', border: '#A78BFA' }, // Lavande
+        { bg: '#CCFBF1', border: '#34D399' }, // Menthe
+        { bg: '#FFEDD5', border: '#FB923C' }, // Pêche
+        { bg: '#FEF3C7', border: '#FBBF24' }, // Citron vanille
+        { bg: '#DBEAFE', border: '#60A5FA' }, // Ciel pastel
+        { bg: '#FCE7F3', border: '#F472B6' }, // Fraise
+        { bg: '#ECFCCB', border: '#A3E635' }  // Pomme douce
+      ];
+
+      // =======================================================
+      // ÉTAT GLOBAL DE L'APPLICATION
+      // =======================================================
+      const state = {
+        mode: 'connecting', // 'connecting' | 'online' | 'local'
+        socket: null,
+        bc: null,
+        connectTimeout: null,
+
+        playerId: 'local-' + Math.random().toString(36).slice(2, 9),
+        playerName: localStorage.getItem('kawaii_pseudo') || KAWAII_NAMES[Math.floor(Math.random() * KAWAII_NAMES.length)],
+        roomCode: '',
+        hostId: null,
+        isHost: false,
+        status: 'lobby', // 'lobby' | 'countdown' | 'playing'
+
+        // Paramètres du salon
+        settings: {
+          game: 'sudoku',
+          size: 6,
+          difficulty: 'medium',
+          maxErrors: 3,
+          maxHints: 2,
+          endMode: 'first_win',     // 'first_win' | 'continue_after_win'
+          powerups: true,
+          powerupFreq: 'medium'     // 'low' | 'medium' | 'high'
+        },
+
+        // Participants synchronisés
+        players: [], // { id, name, isBot, difficulty, ready, progress, finished, eliminated, forfeited, finishTime }
+        bots: [],    // Config des bots côté hôte
+
+        // Manche en cours
+        roundId: null,
+        inActiveMatch: false,
+        startTime: null,
+        timerInterval: null,
+        botIntervals: [],
+        powerupTimeout: null,
+        powerupHideTimeout: null,
+
+        // État individuel en manche
+        errors: 0,
+        hintsLeft: 2,
+        shieldActive: false,
+        selfFinished: false,
+        selfFinishTime: null,
+        firstFinisherAnnounced: false,
+        eliminated: false,
+        forfeited: false,
+        gameData: null,
+
+        // États spécifiques aux mini-jeux
+        sudoku: {
+          grid: [],
+          fixed: [],
+          selected: null,
+          highlightedNum: null
+        },
+        mine: {
+          revealed: [],
+          flagged: [],
+          mode: 'dig', // 'dig' | 'flag'
+          longPressTimer: null,
+          longPressTriggered: false
+        },
+        queens: {
+          marks: [], // 0 = vide, 1 = X, 2 = Crown
+          isDragging: false,
+          dragTargetState: 1, // 1 = poser X, 0 = effacer X
+          visitedDuringDrag: new Set()
+        },
+
+        // Classement, Historique & Chat
+        standings: [],
+        history: [],
+        seenMessageIds: new Set(),
+        unreadChatCount: 0,
+        chatOpen: false,
+        historyOpen: false
+      };
+
+      // =======================================================
+      // UTILITAIRES GÉNÉRAUX & UI
+      // =======================================================
+      const $ = (id) => document.getElementById(id);
+
+      function showToast(msg, type = 'info') {
+        const container = $('toast-container');
+        if (!container) return;
+        const colors = {
+          info: 'bg-white border-lavender-300 text-cocoa',
+          success: 'bg-mint-50 border-mint-400 text-emerald-900',
+          warning: 'bg-amber-50 border-amber-400 text-amber-900',
+          danger: 'bg-rose-50 border-rose-400 text-rose-900'
+        };
+        const el = document.createElement('div');
+        el.className = `animate-pop px-3.5 py-2.5 rounded-2xl border-2 shadow-kawaii text-xs font-extrabold text-center ${colors[type] || colors.info}`;
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(-6px)';
+          el.style.transition = 'all 0.25s ease';
+          setTimeout(() => el.remove(), 260);
+        }, 3200);
+      }
+
+      function formatSeconds(sec) {
+        const s = Math.max(0, Math.floor(sec || 0));
+        const mins = String(Math.floor(s / 60)).padStart(2, '0');
+        const secs = String(s % 60).padStart(2, '0');
+        return `${mins}:${secs}`;
+      }
+
+      function switchView(viewName) {
+        $('view-home').classList.add('hidden');
+        $('view-lobby').classList.add('hidden');
+        $('view-game').classList.add('hidden');
+        $('view-lobby').classList.remove('flex');
+        $('view-game').classList.remove('flex');
+
+        const target = $(`view-${viewName}`);
+        if (target) {
+          target.classList.remove('hidden');
+          if (viewName !== 'home') target.classList.add('flex');
+        }
+      }
+
+      function setConnectionUI(mode) {
+        state.mode = mode;
+        const badge = $('conn-badge');
+        const dot = $('conn-dot');
+        const text = $('conn-text');
+
+        if (mode === 'online') {
+          badge.className = 'inline-flex items-center gap-1 text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-mint-100 text-emerald-800 border border-mint-200 truncate';
+          dot.className = 'w-2 h-2 rounded-full bg-mint-500';
+          text.textContent = 'En ligne (Render) ✨';
+        } else if (mode === 'local') {
+          badge.className = 'inline-flex items-center gap-1 text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-lavender-100 text-lavender-500 border border-lavender-200 truncate';
+          dot.className = 'w-2 h-2 rounded-full bg-lavender-500';
+          text.textContent = 'Mode Local 🍡';
+        } else {
+          badge.className = 'inline-flex items-center gap-1 text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 truncate';
+          dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse';
+          text.textContent = 'Réveil serveur...';
+        }
+      }
+
+      function getGameLabel(game, size) {
+        if (game === 'minesweeper') return `💣 Démineur ${size}×${size}`;
+        if (game === 'queens') return `👑 Queens ${size}×${size}`;
+        return `🌸 Sudoku ${size}×${size}`;
+      }
+
+      // =======================================================
+      // CONNEXION SOCKET.IO NON BLOQUANTE + FALLBACK LOCAL
+      // =======================================================
+      function initSocketConnection() {
+        if (state.connectTimeout) clearTimeout(state.connectTimeout);
+        setConnectionUI('connecting');
+
+        // Timeout de sécurité de 5 secondes pour ne jamais rester bloqué
+        state.connectTimeout = setTimeout(() => {
+          if (state.mode === 'connecting') {
+            setConnectionUI('local');
+            showToast('Serveur Render endormi — passage fluide en Mode Local 🍡', 'info');
+          }
+        }, 5000);
+
+        if (typeof io === 'undefined') {
+          clearTimeout(state.connectTimeout);
+          setConnectionUI('local');
+          return;
+        }
+
+        if (state.socket) {
+          try { state.socket.disconnect(); } catch (e) {}
+        }
+
+        const socket = io(SERVER_URL, {
+          transports: ['websocket', 'polling'],
+          reconnectionAttempts: 3,
+          timeout: 5000
+        });
+        state.socket = socket;
+
+        socket.on('connect', () => {
+          clearTimeout(state.connectTimeout);
+          const oldId = state.playerId;
+          state.playerId = socket.id;
+          setConnectionUI('online');
+
+          // Rejoindre le salon actif si déjà dans un salon
+          if (state.roomCode) {
+            // Mettre à jour l'ID local vers l'ID socket
+            const me = state.players.find(p => p.id === oldId || p.name === state.playerName);
+            if (me) me.id = socket.id;
+            if (state.hostId === oldId) state.hostId = socket.id;
+            socket.emit('join_room', {
+              roomCode: state.roomCode,
+              playerName: state.playerName
+            });
+          }
+        });
+
+        socket.on('connect_error', () => {
+          clearTimeout(state.connectTimeout);
+          if (state.mode === 'connecting') {
+            setConnectionUI('local');
+          }
+        });
+
+        socket.on('disconnect', () => {
+          if (state.mode === 'online') {
+            setConnectionUI('local');
+            showToast('Connexion perdue — bascule en Mode Local 🍡', 'warning');
+          }
+        });
+
+        // Réception des mises à jour complètes du salon
+        socket.on('room_update', (snapshot) => {
+          if (!snapshot || snapshot.roomCode !== state.roomCode) return;
+          state.hostId = snapshot.hostId;
+          state.isHost = snapshot.hostId === state.playerId || snapshot.hostId === socket.id;
+
+          if (snapshot.settings) {
+            state.settings = { ...state.settings, ...snapshot.settings };
+            syncSettingsUI();
+          }
+
+          if (Array.isArray(snapshot.players)) {
+            mergePlayersState(snapshot.players, snapshot.status === 'playing');
+          }
+
+          if (Array.isArray(snapshot.standings)) {
+            state.standings = snapshot.standings;
+            renderStandings();
+          }
+
+          if (Array.isArray(snapshot.history)) {
+            state.history = snapshot.history;
+            renderHistory();
+          }
+
+          if (snapshot.status === 'lobby' && !state.inActiveMatch) {
+            state.status = 'lobby';
+          }
+
+          renderLobbyPlayers();
+          renderLobbyBots();
+          renderLiveProgressBars();
+          updateSpectatorBanner(snapshot.status, snapshot.startTime);
+        });
+
+        // Mise à jour en temps réel des progressions (humains + bots)
+        socket.on('players_progress', ({ roomCode, players }) => {
+          if (roomCode !== state.roomCode || !Array.isArray(players)) return;
+          mergePlayersState(players, true);
+          renderLiveProgressBars();
+          updateSpectatorBanner('playing', state.startTime);
+          checkLocalEndConditions();
+        });
+
+        // Compte à rebours avant la partie
+        socket.on('countdown_start', ({ roomCode, roundId, seconds, settings }) => {
+          if (roomCode !== state.roomCode) return;
+          if (state.inActiveMatch && state.roundId === roundId) return;
+          if (settings) {
+            state.settings = { ...state.settings, ...settings };
+            syncSettingsUI();
+          }
+          startCountdownOverlay(seconds || 3);
+        });
+
+        // Lancement de la manche
+        socket.on('game_start', ({ roomCode, roundId, startTime, settings, players, gameData }) => {
+          if (roomCode !== state.roomCode) return;
+          // Verrou anti-double démarrage
+          if (state.inActiveMatch && state.roundId === roundId) return;
+
+          if (settings) state.settings = { ...state.settings, ...settings };
+          if (Array.isArray(players)) mergePlayersState(players, false);
+          beginMatch(roundId, gameData, startTime || Date.now());
+        });
+
+        // Fin de manche officielle
+        socket.on('game_over', ({ roomCode, winner, players, standings, history }) => {
+          if (roomCode !== state.roomCode) return;
+          if (Array.isArray(players)) mergePlayersState(players, false);
+          if (Array.isArray(standings)) {
+            state.standings = standings;
+            renderStandings();
+          }
+          if (Array.isArray(history)) {
+            state.history = history;
+            renderHistory();
+          }
+          finishMatchAndShowPodium(winner);
+        });
+
+        // Réception d'un malus envoyé par un adversaire
+        socket.on('powerup_attack', ({ roomCode, fromId, fromName, type }) => {
+          if (roomCode !== state.roomCode || fromId === state.playerId) return;
+          if (!state.inActiveMatch || state.selfFinished || state.eliminated) return;
+          applyIncomingMalus(fromName, type);
+        });
+
+        // Réception message chat avec déduplication
+        socket.on('chat_message', (msg) => {
+          if (!msg || msg.roomCode !== state.roomCode) return;
+          appendChatMessage(msg);
+        });
+      }
+
+      // =======================================================
+      // FUSION SÉCURISÉE DES JOUEURS (ID OU NOM + ANTI-ÉCRASEMENT 0)
+      // =======================================================
+      function mergePlayersState(incomingPlayers, preserveHigherProgress = true) {
+        const previousMap = new Map();
+        state.players.forEach(p => {
+          previousMap.set(p.id, p);
+          previousMap.set(`name:${p.name}`, p);
+        });
+
+        const merged = incomingPlayers.map(inc => {
+          const prev = previousMap.get(inc.id) || previousMap.get(`name:${inc.name}`);
+          const isMe = inc.id === state.playerId || inc.name === state.playerName;
+
+          let progress = typeof inc.progress === 'number' ? inc.progress : (prev ? prev.progress : 0);
+          let finished = Boolean(inc.finished || (prev && prev.finished));
+          let eliminated = Boolean(inc.eliminated || (prev && prev.eliminated));
+          let forfeited = Boolean(inc.forfeited || (prev && prev.forfeited));
+          let finishTime = inc.finishTime || (prev ? prev.finishTime : null);
+
+          if (preserveHigherProgress && prev && state.inActiveMatch) {
+            if (typeof prev.progress === 'number' && prev.progress > progress) {
+              progress = prev.progress;
+            }
+          }
+
+          if (isMe && state.inActiveMatch) {
+            const localProg = computeMyProgress();
+            if (localProg > progress) progress = localProg;
+            if (state.selfFinished) {
+              finished = true;
+              progress = 100;
+              finishTime = state.selfFinishTime || finishTime;
+            }
+            if (state.eliminated) eliminated = true;
+            if (state.forfeited) forfeited = true;
+          }
+
+          if (finished) progress = 100;
+
+          return {
+            id: isMe ? state.playerId : inc.id,
+            name: inc.name,
+            isBot: Boolean(inc.isBot),
+            difficulty: inc.difficulty || (prev ? prev.difficulty : 'medium'),
+            ready: Boolean(inc.ready),
+            progress,
+            finished,
+            eliminated,
+            forfeited,
+            finishTime
+          };
+        });
+
+        state.players = merged;
+        state.bots = merged
+          .filter(p => p.isBot)
+          .map(b => ({ id: b.id, name: b.name, difficulty: b.difficulty }));
+
+        // Détecter l'annonce du 1er arrivé en mode continue_after_win
+        if (state.inActiveMatch && state.settings.endMode === 'continue_after_win' && !state.firstFinisherAnnounced) {
+          const firstWinner = state.players.find(p => p.finished && !p.eliminated && !p.forfeited);
+          if (firstWinner) {
+            state.firstFinisherAnnounced = true;
+            if (firstWinner.id !== state.playerId) {
+              showToast(`⚡ ${firstWinner.name} a terminé 1er ! Continue ta grille !`, 'warning');
+            }
+          }
+        }
+      }
+
+      // =======================================================
+      // CANAL LOCAL (BroadcastChannel entre onglets)
+      // =======================================================
+      function setupBroadcastChannel(roomCode) {
+        if (state.bc) {
+          try { state.bc.close(); } catch (e) {}
+        }
+        if (typeof BroadcastChannel === 'undefined') return;
+        const bc = new BroadcastChannel(`duel_arcade_kawaii_${roomCode}`);
+        state.bc = bc;
+
+        bc.onmessage = (ev) => {
+          const data = ev.data;
+          if (!data || data.senderId === state.playerId) return;
+
+          if (data.type === 'sync_state') {
+            if (data.settings) {
+              state.settings = { ...state.settings, ...data.settings };
+              syncSettingsUI();
+            }
+            if (Array.isArray(data.players)) {
+              mergePlayersState(data.players, state.inActiveMatch);
+              renderLobbyPlayers();
+              renderLobbyBots();
+              renderLiveProgressBars();
+              if (!state.inActiveMatch && state.isHost) {
+                checkLocalAutoStart();
+              }
+            }
+          } else if (data.type === 'progress') {
+            mergePlayersState(data.players || [], true);
+            renderLiveProgressBars();
+            updateSpectatorBanner('playing', state.startTime);
+            checkLocalEndConditions();
+          } else if (data.type === 'start_game') {
+            if (!state.inActiveMatch || state.roundId !== data.roundId) {
+              state.settings = { ...state.settings, ...data.settings };
+              syncSettingsUI();
+              startCountdownOverlay(3, () => {
+                beginMatch(data.roundId, data.gameData, data.startTime);
+              });
+            }
+          } else if (data.type === 'game_over') {
+            if (Array.isArray(data.players)) mergePlayersState(data.players, false);
+            finishMatchAndShowPodium(data.winner);
+          } else if (data.type === 'malus') {
+            if (state.inActiveMatch && !state.selfFinished && !state.eliminated) {
+              applyIncomingMalus(data.fromName, data.malusType);
+            }
+          } else if (data.type === 'chat') {
+            appendChatMessage(data.msg);
+          }
+        };
+      }
+
+      function broadcastLocal(type, payload = {}) {
+        if (!state.bc) return;
+        try {
+          state.bc.postMessage({
+            type,
+            senderId: state.playerId,
+            ...payload
+          });
+        } catch (e) {}
+      }
+
+      // =======================================================
+      // GESTION DES SALONS (Créer / Rejoindre / Quitter / Prêt)
+      // =======================================================
+      function generateRoomCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let code = '';
+        for (let i = 0; i < 5; i++) {
+          code += chars[Math.floor(Math.random() * chars.length)];
+        }
+        return code;
+      }
+
+      function enterRoom(code, asHost) {
+        const cleanName = ($('input-player-name').value || '').trim().slice(0, 16) || 'MochiChan';
+        state.playerName = cleanName;
+        localStorage.setItem('kawaii_pseudo', cleanName);
+
+        state.roomCode = code.toUpperCase();
+        state.isHost = asHost;
+        state.hostId = asHost ? state.playerId : null;
+        state.status = 'lobby';
+        state.inActiveMatch = false;
+        state.roundId = null;
+        state.seenMessageIds.clear();
+        $('chat-messages').innerHTML = '';
+
+        state.players = [{
+          id: state.playerId,
+          name: cleanName,
+          isBot: false,
+          difficulty: 'medium',
+          ready: false,
+          progress: 0,
+          finished: false,
+          eliminated: false,
+          forfeited: false,
+          finishTime: null
+        }];
+        state.bots = [];
+        state.standings = [];
+        state.history = [];
+
+        $('lobby-room-code').textContent = state.roomCode;
+        setupBroadcastChannel(state.roomCode);
+
+        if (state.socket && state.socket.connected) {
+          state.socket.emit('join_room', {
+            roomCode: state.roomCode,
+            playerName: state.playerName
+          });
+        } else {
+          broadcastLocal('sync_state', {
+            settings: state.settings,
+            players: state.players
+          });
+        }
+
+        syncSettingsUI();
+        renderLobbyPlayers();
+        renderLobbyBots();
+        renderStandings();
+        renderHistory();
+        switchView('lobby');
+      }
+
+      function leaveCurrentRoom() {
+        stopAllMatchTimers();
+        if (state.socket && state.socket.connected && state.roomCode) {
+          state.socket.emit('leave_room', { roomCode: state.roomCode });
+        }
+        if (state.bc) {
+          try { state.bc.close(); } catch (e) {}
+          state.bc = null;
+        }
+        state.roomCode = '';
+        state.inActiveMatch = false;
+        state.roundId = null;
+        $('podium-modal').classList.add('hidden');
+        $('countdown-overlay').classList.add('hidden');
+        switchView('home');
+      }
+
+      function toggleReadyState() {
+        const me = state.players.find(p => p.id === state.playerId);
+        if (!me) return;
+        me.ready = !me.ready;
+        renderLobbyPlayers();
+
+        if (state.socket && state.socket.connected) {
+          state.socket.emit('toggle_ready', {
+            roomCode: state.roomCode,
+            ready: me.ready
+          });
+        } else {
+          broadcastLocal('sync_state', {
+            settings: state.settings,
+            players: state.players
+          });
+          checkLocalAutoStart();
+        }
+      }
+
+      function checkLocalAutoStart() {
+        if (state.status !== 'lobby' || state.inActiveMatch) return;
+        const humans = state.players.filter(p => !p.isBot);
+        if (humans.length === 0) return;
+        if (!state.players.every(p => p.isBot || p.ready)) return;
+
+        // Lancer en mode local
+        state.status = 'countdown';
+        const roundId = `${state.roomCode}-${Date.now()}`;
+        const gameData = generateLocalGameData(state.settings);
+        const startTime = Date.now() + 3000;
+
+        broadcastLocal('start_game', {
+          roundId,
+          settings: state.settings,
+          gameData,
+          startTime
+        });
+
+        startCountdownOverlay(3, () => {
+          beginMatch(roundId, gameData, Date.now());
+        });
+      }
+
+      // =======================================================
+      // GESTION DES BOTS IA (JUSQU'À 3)
+      // =======================================================
+      function addBot() {
+        if (!state.isHost) {
+          showToast('Seul l’hôte peut ajouter des Bots IA 🌸', 'warning');
+          return;
+        }
+        if (state.bots.length >= 3) {
+          showToast('Maximum 3 Bots IA par salon !', 'warning');
+          return;
+        }
+        const usedIds = new Set(state.bots.map(b => b.id));
+        const nextProfile = BOT_PROFILES.find(p => !usedIds.has(p.id)) || BOT_PROFILES[state.bots.length];
+        state.bots.push({
+          id: nextProfile.id,
+          name: nextProfile.name,
+          difficulty: nextProfile.defaultDiff
+        });
+        syncBotsWithRoom();
+      }
+
+      function removeBot(botId) {
+        if (!state.isHost) return;
+        state.bots = state.bots.filter(b => b.id !== botId);
+        syncBotsWithRoom();
+      }
+
+      function updateBotDifficulty(botId, diff) {
+        if (!state.isHost) return;
+        const b = state.bots.find(item => item.id === botId);
+        if (b) b.difficulty = diff;
+        syncBotsWithRoom();
+      }
+
+      function syncBotsWithRoom() {
+        const humans = state.players.filter(p => !p.isBot);
+        const botPlayers = state.bots.map(b => ({
+          id: b.id,
+          name: b.name,
+          isBot: true,
+          difficulty: b.difficulty,
+          ready: true,
+          progress: 0,
+          finished: false,
+          eliminated: false,
+          forfeited: false,
+          finishTime: null
+        }));
+        state.players = [...humans, ...botPlayers];
+
+        renderLobbyPlayers();
+        renderLobbyBots();
+
+        if (state.socket && state.socket.connected) {
+          state.socket.emit('sync_bots', {
+            roomCode: state.roomCode,
+            bots: state.bots
+          });
+        } else {
+          broadcastLocal('sync_state', {
+            settings: state.settings,
+            players: state.players
+          });
+          checkLocalAutoStart();
+        }
+      }
+
+      // =======================================================
+      // SYNCHRONISATION DES PARAMÈTRES DU SALON
+      // =======================================================
+      function updateSizeOptionsForGame(game) {
+        const sizeSelect = $('select-grid-size');
+        const currentVal = Number(state.settings.size);
+        let options = [];
+
+        if (game === 'minesweeper') {
+          options = [
+            { v: 8, label: '8×8 (Petit)' },
+            { v: 10, label: '10×10 (Classique)' },
+            { v: 12, label: '12×12 (Grand)' }
+          ];
+        } else if (game === 'queens') {
+          options = [
+            { v: 6, label: '6×6 (Doux)' },
+            { v: 7, label: '7×7 (Classique)' },
+            { v: 8, label: '8×8 (Expert)' }
+          ];
+        } else {
+          options = [
+            { v: 4, label: '4×4 (Mini)' },
+            { v: 6, label: '6×6 (Classique)' },
+            { v: 9, label: '9×9 (Grand)' }
+          ];
+        }
+
+        sizeSelect.innerHTML = options.map(o => `<option value="${o.v}">${o.label}</option>`).join('');
+        if (options.some(o => o.v === currentVal)) {
+          sizeSelect.value = String(currentVal);
+        } else {
+          const fallback = options[1].v;
+          state.settings.size = fallback;
+          sizeSelect.value = String(fallback);
+        }
+      }
+
+      function syncSettingsUI() {
+        const s = state.settings;
+        document.querySelectorAll('.game-choice-btn').forEach(btn => {
+          const active = btn.dataset.game === s.game;
+          btn.className = active
+            ? 'game-choice-btn btn-bounce py-2.5 px-2 rounded-2xl border-2 font-display font-bold text-xs sm:text-sm flex flex-col items-center gap-1 bg-sakura-100 border-sakura-400 text-cocoa shadow-sm'
+            : 'game-choice-btn btn-bounce py-2.5 px-2 rounded-2xl border-2 font-display font-bold text-xs sm:text-sm flex flex-col items-center gap-1 bg-cream border-lavender-200 text-cocoa/70';
+        });
+
+        updateSizeOptionsForGame(s.game);
+        $('select-difficulty').value = s.difficulty || 'medium';
+        $('select-max-errors').value = String(s.maxErrors ?? 3);
+        $('select-max-hints').value = String(s.maxHints ?? 2);
+        $('select-end-mode').value = s.endMode || 'first_win';
+        $('select-powerups').value = String(Boolean(s.powerups));
+        $('select-powerup-freq').value = s.powerupFreq || 'medium';
+
+        // Griser la fréquence si bonus désactivés
+        const freqWrap = $('powerup-freq-wrapper');
+        if (s.powerups) {
+          freqWrap.classList.remove('opacity-45', 'pointer-events-none');
+        } else {
+          freqWrap.classList.add('opacity-45', 'pointer-events-none');
+        }
+
+        // Verrouiller les contrôles si non-hôte
+        const disabled = !state.isHost;
+        $('host-only-badge').textContent = state.isHost ? 'Tu es l’hôte 👑' : 'Réglé par l’hôte';
+        $('btn-add-bot').disabled = disabled;
+        $('btn-add-bot').classList.toggle('opacity-50', disabled);
+
+        ['select-grid-size', 'select-difficulty', 'select-max-errors', 'select-max-hints', 'select-end-mode', 'select-powerups', 'select-powerup-freq'].forEach(id => {
+          $(id).disabled = disabled;
+        });
+      }
+
+      function emitSettingsChange() {
+        if (!state.isHost) return;
+        syncSettingsUI();
+        if (state.socket && state.socket.connected) {
+          state.socket.emit('update_settings', {
+            roomCode: state.roomCode,
+            settings: state.settings
+          });
+        } else {
+          broadcastLocal('sync_state', {
+            settings: state.settings,
+            players: state.players
+          });
+        }
+      }
+
+      // =======================================================
+      // RENDUS DU SALON (Joueurs, Bots, Classement, Historique, Chat)
+      // =======================================================
+      function renderLobbyPlayers() {
+        const list = $('lobby-players-list');
+        $('lobby-player-count').textContent = state.players.length;
+
+        list.innerHTML = state.players.map(p => {
+          const isMe = p.id === state.playerId;
+          const isHost = p.id === state.hostId;
+          const readyBadge = p.isBot
+            ? '<span class="px-2.5 py-0.5 rounded-full bg-peach-100 text-peach-500 text-[11px] font-extrabold">Prêt IA 🤖</span>'
+            : p.ready
+              ? '<span class="px-2.5 py-0.5 rounded-full bg-mint-100 text-emerald-700 text-[11px] font-extrabold">Prêt ✓</span>'
+              : '<span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[11px] font-extrabold">En attente...</span>';
+
+          return `
+            <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-cream border border-lavender-200">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-base">${p.isBot ? '🤖' : '🐰'}</span>
+                <span class="font-extrabold text-xs sm:text-sm text-cocoa truncate">${p.name}</span>
+                ${isMe ? '<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-sakura-100 text-sakura-500">Toi</span>' : ''}
+                ${isHost ? '<span title="Hôte" class="text-xs">👑</span>' : ''}
+              </div>
+              ${readyBadge}
+            </div>
+          `;
+        }).join('');
+
+        const me = state.players.find(p => p.id === state.playerId);
+        const btnReady = $('btn-toggle-ready');
+        if (me && me.ready) {
+          btnReady.className = 'btn-bounce w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-amber-400 to-peach-400 text-white font-display font-bold text-base shadow-btn flex items-center justify-center gap-2 mt-1';
+          $('btn-ready-icon').textContent = '⏳';
+          $('btn-ready-text').textContent = 'Prêt ! (Annuler)';
+        } else {
+          btnReady.className = 'btn-bounce w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-mint-400 to-mint-500 text-white font-display font-bold text-base shadow-btn flex items-center justify-center gap-2 mt-1';
+          $('btn-ready-icon').textContent = '✨';
+          $('btn-ready-text').textContent = 'Je suis prêt !';
+        }
+      }
+
+      function renderLobbyBots() {
+        const list = $('lobby-bots-list');
+        $('bot-count').textContent = state.bots.length;
+
+        if (state.bots.length === 0) {
+          list.innerHTML = '<div class="text-[11px] font-bold text-cocoa/55 italic">Aucun Bot IA actif dans le salon.</div>';
+          return;
+        }
+
+        list.innerHTML = state.bots.map(bot => `
+          <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-peach-50/70 border border-peach-200">
+            <span class="font-extrabold text-xs text-cocoa truncate">${bot.name}</span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <select data-bot-id="${bot.id}" ${!state.isHost ? 'disabled' : ''}
+                class="bot-diff-select px-2 py-1 rounded-xl bg-white border border-peach-200 text-[11px] font-extrabold text-cocoa focus:outline-none">
+                <option value="easy" ${bot.difficulty === 'easy' ? 'selected' : ''}>🐢 Débutant</option>
+                <option value="medium" ${bot.difficulty === 'medium' ? 'selected' : ''}>⚖️ Intermédiaire</option>
+                <option value="hard" ${bot.difficulty === 'hard' ? 'selected' : ''}>🔥 Expert</option>
+                <option value="master" ${bot.difficulty === 'master' ? 'selected' : ''}>⚡ Maître</option>
+              </select>
+              ${state.isHost ? `
+                <button type="button" data-remove-bot="${bot.id}"
+                  class="remove-bot-btn btn-bounce w-6 h-6 rounded-full bg-rose-100 text-rose-600 font-extrabold text-xs flex items-center justify-center">
+                  ✕
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        `).join('');
+
+        document.querySelectorAll('.bot-diff-select').forEach(sel => {
+          sel.addEventListener('change', (e) => {
+            updateBotDifficulty(e.target.dataset.botId, e.target.value);
+          });
+        });
+        document.querySelectorAll('.remove-bot-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            removeBot(btn.dataset.removeBot);
+          });
+        });
+      }
+
+      function renderStandings() {
+        const container = $('lobby-standings-list');
+        if (!state.standings || state.standings.length === 0) {
+          container.innerHTML = '<div class="text-cocoa/60 font-bold italic py-1">Aucune manche terminée pour le moment.</div>';
+          return;
+        }
+
+        const sorted = [...state.standings].sort((a, b) => {
+          if (b.wins !== a.wins) return b.wins - a.wins;
+          if (a.losses !== b.losses) return a.losses - b.losses;
+          return (a.bestTime || 9999) - (b.bestTime || 9999);
+        });
+
+        const medals = ['🥇', '🥈', '🥉'];
+        container.innerHTML = sorted.map((st, idx) => {
+          const total = (st.wins || 0) + (st.losses || 0);
+          const rate = total > 0 ? Math.round((st.wins / total) * 100) : 0;
+          const bestStr = st.bestTime !== null && st.bestTime !== undefined ? formatSeconds(st.bestTime) : '--:--';
+          return `
+            <div class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-2xl bg-mint-50/70 border border-mint-200">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-sm">${medals[idx] || '🏅'}</span>
+                <span class="font-extrabold text-cocoa truncate">${st.name}</span>
+              </div>
+              <div class="flex items-center gap-2 shrink-0 text-[11px] font-extrabold">
+                <span class="text-emerald-700">${st.wins || 0}V</span>
+                <span class="text-rose-500">${st.losses || 0}D</span>
+                <span class="text-cocoa/60">(${rate}%)</span>
+                <span class="px-1.5 py-0.5 rounded-lg bg-white border border-mint-200 text-cocoa">⏱️ ${bestStr}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderHistory() {
+        const container = $('lobby-history-list');
+        $('history-count-badge').textContent = state.history.length;
+
+        if (!state.history || state.history.length === 0) {
+          container.innerHTML = '<div class="text-cocoa/60 font-bold italic">Aucune partie enregistrée dans ce salon.</div>';
+          return;
+        }
+
+        container.innerHTML = state.history.map(item => {
+          const resultsHtml = (item.results || []).map(r => {
+            let statusText = `${r.progress || 0}%`;
+            if (r.isWinner) statusText = `🏆 ${formatSeconds(r.finishTime)}`;
+            else if (r.finished) statusText = `✓ ${formatSeconds(r.finishTime)}`;
+            else if (r.forfeited) statusText = '🏳️ Abandon';
+            else if (r.eliminated) statusText = '💥 Éliminé';
+
+            return `
+              <div class="flex items-center justify-between text-[11px] py-0.5 px-2 rounded-lg ${r.isWinner ? 'bg-amber-50 font-extrabold text-amber-900' : 'text-cocoa/80 font-bold'}">
+                <span class="truncate">${r.name}</span>
+                <span class="shrink-0">${statusText}</span>
+              </div>
+            `;
+          }).join('');
+
+          return `
+            <div class="p-2.5 rounded-2xl bg-cream border border-lavender-200 flex flex-col gap-1">
+              <div class="flex items-center justify-between text-[11px] font-extrabold text-lavender-500">
+                <span>#${item.roundNumber} • ${getGameLabel(item.game, item.size)}</span>
+                <span>${item.finishedAt || ''}</span>
+              </div>
+              <div class="text-xs font-extrabold text-sakura-500">
+                Vainqueur : ${item.winnerName}
+              </div>
+              <div class="flex flex-col gap-0.5 mt-1 border-t border-lavender-100 pt-1">
+                ${resultsHtml}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function updateSpectatorBanner(roomStatus, startTime) {
+        const box = $('lobby-spectator-box');
+        if ($('view-lobby').classList.contains('hidden') || roomStatus !== 'playing') {
+          box.classList.add('hidden');
+          return;
+        }
+        box.classList.remove('hidden');
+        if (startTime) {
+          $('spectator-timer').textContent = formatSeconds((Date.now() - startTime) / 1000);
+        }
+        const list = $('spectator-players-list');
+        list.innerHTML = state.players.map(p => {
+          const pct = Math.min(100, Math.max(0, Math.round(p.progress || 0)));
+          let tag = `${pct}%`;
+          if (p.finished) tag = `🏆 ${formatSeconds(p.finishTime)}`;
+          else if (p.forfeited) tag = '🏳️ Abandon';
+          else if (p.eliminated) tag = '💥 Éliminé';
+
+          return `
+            <div class="bg-white/90 rounded-xl px-2.5 py-1.5 border border-amber-200 flex flex-col gap-1">
+              <div class="flex items-center justify-between text-[11px] font-extrabold text-cocoa">
+                <span class="truncate">${p.name}</span>
+                <span>${tag}</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-cream overflow-hidden">
+                <div class="h-full rounded-full bg-gradient-to-r from-sakura-400 to-lavender-400 transition-all duration-300" style="width: ${pct}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // =======================================================
+      // CHAT SANS DOUBLON (msgId + seenMessageIds)
+      // =======================================================
+      function sendChatText(rawText) {
+        const text = String(rawText || '').trim().slice(0, 160);
+        if (!text || !state.roomCode) return;
+
+        const msg = {
+          roomCode: state.roomCode,
+          msgId: `${state.playerId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          senderId: state.playerId,
+          senderName: state.playerName,
+          text,
+          isBot: false,
+          time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+        };
+
+        appendChatMessage(msg);
+
+        if (state.socket && state.socket.connected) {
+          state.socket.emit('chat_message', msg);
+        } else {
+          broadcastLocal('chat', { msg });
+        }
+      }
+
+      function appendChatMessage(msg) {
+        if (!msg || !msg.msgId) return;
+        if (state.seenMessageIds.has(msg.msgId)) return;
+        state.seenMessageIds.add(msg.msgId);
+
+        const isMine = msg.senderId === state.playerId;
+        const container = $('chat-messages');
+        const bubble = document.createElement('div');
+        bubble.className = `flex flex-col ${isMine ? 'items-end' : 'items-start'}`;
+        bubble.innerHTML = `
+          <span class="text-[10px] font-extrabold text-cocoa/60 px-1">
+            ${isMine ? 'Toi' : msg.senderName} • ${msg.time || ''}
+          </span>
+          <div class="max-w-[85%] px-3 py-1.5 rounded-2xl text-xs font-bold break-words ${
+            isMine
+              ? 'bg-sakura-500 text-white rounded-br-sm'
+              : 'bg-lavender-100 text-cocoa rounded-bl-sm'
+          }">
+            ${escapeHtml(msg.text)}
+          </div>
+        `;
+        container.appendChild(bubble);
+        container.scrollTop = container.scrollHeight;
+
+        if (!state.chatOpen && !isMine) {
+          state.unreadChatCount += 1;
+          const badge = $('chat-unread-badge');
+          badge.textContent = state.unreadChatCount;
+          badge.classList.remove('hidden');
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // =======================================================
+      // GÉNÉRATION DES GRILLES EN LOCAL (FALLBACK)
+      // =======================================================
+      function shuffleArray(arr) {
+        const a = [...arr];
+        for (let i = a.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [a[i], a[j]] = [a[j], a[i]];
+        }
+        return a;
+      }
+
+      function generateLocalGameData(settings) {
+        const game = settings.game || 'sudoku';
+        const size = Number(settings.size) || 6;
+        const diff = settings.difficulty || 'medium';
+
+        if (game === 'minesweeper') {
+          const density = diff === 'easy' ? 0.13 : diff === 'hard' ? 0.22 : 0.17;
+          const totalMines = Math.max(6, Math.floor(size * size * density));
+          const safeR = Math.floor(size / 2);
+          const safeC = Math.floor(size / 2);
+          const grid = Array.from({ length: size }, () =>
+            Array.from({ length: size }, () => ({ mine: false, adjacent: 0 }))
+          );
+          const candidates = [];
+          for (let r = 0; r < size; r++) {
+            for (let c = 0; c < size; c++) {
+              if (Math.abs(r - safeR) <= 1 && Math.abs(c - safeC) <= 1) continue;
+              candidates.push([r, c]);
+            }
+          }
+          shuffleArray(candidates).slice(0, totalMines).forEach(([r, c]) => {
+            grid[r][c].mine = true;
+          });
+          for (let r = 0; r < size; r++) {
+            for (let c = 0; c < size; c++) {
+              if (grid[r][c].mine) continue;
+              let cnt = 0;
+              for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                  const nr = r + dr, nc = c + dc;
+                  if (nr >= 0 && nr < size && nc >= 0 && nc < size && grid[nr][nc].mine) cnt++;
+                }
+              }
+              grid[r][c].adjacent = cnt;
+            }
+          }
+          return { type: 'minesweeper', size, totalMines, safeStart: { r: safeR, c: safeC }, grid };
+        }
+
+        if (game === 'queens') {
+          const cols = Array(size).fill(-1);
+          const isSafe = (r, c) => {
+            for (let pr = 0; pr < r; pr++) {
+              const pc = cols[pr];
+              if (pc === c) return false;
+              if (Math.abs(pr - r) <= 1 && Math.abs(pc - c) <= 1) return false;
+            }
+            return true;
+          };
+          const place = (r = 0) => {
+            if (r === size) return true;
+            for (const c of shuffleArray(Array.from({ length: size }, (_, i) => i))) {
+              if (isSafe(r, c)) {
+                cols[r] = c;
+                if (place(r + 1)) return true;
+                cols[r] = -1;
+              }
+            }
+            return false;
+          };
+          place(0);
+          const solution = cols.map((c, r) => ({ r, c }));
+          const regions = Array.from({ length: size }, () => Array(size).fill(-1));
+          const queues = solution.map((pos, id) => {
+            regions[pos.r][pos.c] = id;
+            return [[pos.r, pos.c]];
+          });
+          let rem = size * size - size;
+          const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+          while (rem > 0) {
+            for (const id of shuffleArray(Array.from({ length: size }, (_, i) => i))) {
+              if (!queues[id].length) continue;
+              const idx = Math.floor(Math.random() * queues[id].length);
+              const [r, c] = queues[id][idx];
+              const neigh = shuffleArray(dirs)
+                .map(([dr, dc]) => [r + dr, c + dc])
+                .filter(([nr, nc]) => nr >= 0 && nr < size && nc >= 0 && nc < size && regions[nr][nc] === -1);
+              if (!neigh.length) {
+                queues[id].splice(idx, 1);
+              } else {
+                const [nr, nc] = neigh[0];
+                regions[nr][nc] = id;
+                queues[id].push([nr, nc]);
+                rem--;
+              }
+            }
+          }
+          return { type: 'queens', size, regions, solution };
+        }
+
+        // Sudoku
+        const boxRows = size === 4 ? 2 : size === 6 ? 2 : 3;
+        const boxCols = size === 4 ? 2 : size === 6 ? 3 : 3;
+        const board = Array.from({ length: size }, () => Array(size).fill(0));
+        const valid = (r, c, n) => {
+          for (let i = 0; i < size; i++) {
+            if (board[r][i] === n || board[i][c] === n) return false;
+          }
+          const sr = Math.floor(r / boxRows) * boxRows;
+          const sc = Math.floor(c / boxCols) * boxCols;
+          for (let i = 0; i < boxRows; i++) {
+            for (let j = 0; j < boxCols; j++) {
+              if (board[sr + i][sc + j] === n) return false;
+            }
+          }
+          return true;
+        };
+        const solve = (idx = 0) => {
+          if (idx === size * size) return true;
+          const r = Math.floor(idx / size), c = idx % size;
+          for (const n of shuffleArray(Array.from({ length: size }, (_, i) => i + 1))) {
+            if (valid(r, c, n)) {
+              board[r][c] = n;
+              if (solve(idx + 1)) return true;
+              board[r][c] = 0;
+            }
+          }
+          return false;
+        };
+        solve(0);
+        const solution = board.map(r => [...r]);
+        const puzzle = board.map(r => [...r]);
+        const ratio = diff === 'easy' ? 0.38 : diff === 'hard' ? 0.58 : 0.48;
+        const toRemove = Math.floor(size * size * ratio);
+        shuffleArray(Array.from({ length: size * size }, (_, i) => i)).slice(0, toRemove).forEach(pos => {
+          puzzle[Math.floor(pos / size)][pos % size] = 0;
+        });
+        return { type: 'sudoku', size, boxRows, boxCols, puzzle, solution };
+      }
+
+      // =======================================================
+      // CYCLE DE PARTIE, CHRONO, BOTS IA & BONUS/MALUS
+      // =======================================================
+      function startCountdownOverlay(seconds, onDoneLocal) {
+        const overlay = $('countdown-overlay');
+        const numEl = $('countdown-number');
+        const infoEl = $('countdown-game-info');
+        infoEl.textContent = getGameLabel(state.settings.game, state.settings.size);
+        overlay.classList.remove('hidden');
+
+        let count = seconds;
+        numEl.textContent = count;
+
+        const iv = setInterval(() => {
+          count -= 1;
+          if (count > 0) {
+            numEl.textContent = count;
+          } else if (count === 0) {
+            numEl.textContent = 'GO ! 🌸';
+          } else {
+            clearInterval(iv);
+            overlay.classList.add('hidden');
+            if (typeof onDoneLocal === 'function') onDoneLocal();
+          }
+        }, 900);
+      }
+
+      function stopAllMatchTimers() {
+        if (state.timerInterval) clearInterval(state.timerInterval);
+        state.timerInterval = null;
+        state.botIntervals.forEach(iv => clearInterval(iv));
+        state.botIntervals = [];
+        if (state.powerupTimeout) clearTimeout(state.powerupTimeout);
+        if (state.powerupHideTimeout) clearTimeout(state.powerupHideTimeout);
+        state.powerupTimeout = null;
+        state.powerupHideTimeout = null;
+      }
+
+      function beginMatch(roundId, gameData, startTime) {
+        stopAllMatchTimers();
+        $('countdown-overlay').classList.add('hidden');
+        $('podium-modal').classList.add('hidden');
+        $('self-finished-banner').classList.add('hidden');
+        $('powerup-spawn-area').classList.add('hidden');
+        $('malus-cloud-overlay').classList.add('hidden');
+
+        state.roundId = roundId;
+        state.inActiveMatch = true;
+        state.status = 'playing';
+        state.startTime = startTime || Date.now();
+        state.gameData = gameData;
+
+        state.errors = 0;
+        state.hintsLeft = Number(state.settings.maxHints ?? 2);
+        state.shieldActive = false;
+        state.selfFinished = false;
+        state.selfFinishTime = null;
+        state.firstFinisherAnnounced = false;
+        state.eliminated = false;
+        state.forfeited = false;
+
+        state.players.forEach(p => {
+          p.progress = 0;
+          p.finished = false;
+          p.eliminated = false;
+          p.forfeited = false;
+          p.finishTime = null;
+          p.ready = Boolean(p.isBot);
+        });
+
+        $('game-title-badge').textContent = getGameLabel(state.settings.game, state.settings.size);
+        updateErrorsAndHintsBadges();
+
+        // Initialiser le mini-jeu choisi
+        $('sudoku-controls').classList.add('hidden');
+        $('minesweeper-controls').classList.add('hidden');
+        $('queens-controls').classList.add('hidden');
+
+        if (gameData.type === 'minesweeper') {
+          initMinesweeper(gameData);
+        } else if (gameData.type === 'queens') {
+          initQueens(gameData);
+        } else {
+          initSudoku(gameData);
+        }
+
+        renderLiveProgressBars();
+        switchView('game');
+
+        // Chrono en direct
+        state.timerInterval = setInterval(() => {
+          if (!state.inActiveMatch) return;
+          const elapsed = (Date.now() - state.startTime) / 1000;
+          $('game-timer').textContent = formatSeconds(elapsed);
+          updateSpectatorBanner('playing', state.startTime);
+        }, 500);
+
+        // Démarrer la simulation des Bots IA si hôte
+        if (state.isHost) {
+          startBotsSimulation();
+        }
+
+        // Planifier l'apparition des bulles Bonus/Malus selon la fréquence réglée
+        if (state.settings.powerups) {
+          scheduleNextPowerup();
+        }
+      }
+
+      function updateErrorsAndHintsBadges() {
+        const maxErr = Number(state.settings.maxErrors);
+        $('game-errors-badge').textContent = maxErr === -1 ? `💔 ${state.errors}/∞` : `💔 ${state.errors}/${maxErr}`;
+        $('hint-count-label').textContent = Number(state.settings.maxHints) === -1 ? '∞' : String(Math.max(0, state.hintsLeft));
+      }
+
+      // =======================================================
+      // PROGRESSION TEMPS RÉEL DES JOUEURS HUMAINS (CORRIGÉ)
+      // =======================================================
+      function computeMyProgress() {
+        if (!state.gameData) return 0;
+        const type = state.gameData.type;
+        const size = state.gameData.size;
+
+        if (type === 'sudoku') {
+          let totalToFill = 0;
+          let filledCorrect = 0;
+          for (let r = 0; r < size; r++) {
+            for (let c = 0; c < size; c++) {
+              if (!state.sudoku.fixed[r][c]) {
+                totalToFill++;
+                if (state.sudoku.grid[r][c] === state.gameData.solution[r][c]) {
+                  filledCorrect++;
+                }
+              }
+            }
+          }
+          return totalToFill === 0 ? 100 : Math.min(100, Math.round((filledCorrect / totalToFill) * 100));
+        }
+
+        if (type === 'minesweeper') {
+          const totalSafe = size * size - state.gameData.totalMines;
+          let revealedSafe = 0;
+          for (let r = 0; r < size; r++) {
+            for (let c = 0; c < size; c++) {
+              if (!state.gameData.grid[r][c].mine && state.mine.revealed[r][c]) {
+                revealedSafe++;
+              }
+            }
+          }
+          return totalSafe <= 0 ? 100 : Math.min(100, Math.round((revealedSafe / totalSafe) * 100));
+        }
+
+        if (type === 'queens') {
+          const sol = state.gameData.solution;
+          let placedCrowns = 0;
+          let correctCrowns = 0;
+          for (let r = 0; r < size; r++) {
+            for (let c = 0; c < size; c++) {
+              if (state.queens.marks[r][c] === 2) {
+                placedCrowns++;
+                if (sol.some(s => s.r === r && s.c === c)) correctCrowns++;
+              }
+            }
+          }
+          if (placedCrowns === size && correctCrowns === size && !hasAnyQueensConflict()) {
+            return 100;
+          }
+          return Math.min(95, Math.round((correctCrowns / size) * 100));
+        }
+
+        return 0;
+      }
+
+      function syncMyProgressNow() {
+        if (!state.inActiveMatch || state.eliminated || state.forfeited) return;
+
+        const prog = state.selfFinished ? 100 : computeMyProgress();
+        const me = state.players.find(p => p.id === state.playerId || p.name === state.playerName);
+        if (me) {
+          me.progress = prog;
+        }
+
+        if (prog >= 100 && !state.selfFinished) {
+          state.selfFinished = true;
+          state.selfFinishTime = Math.max(1, Math.floor((Date.now() - state.startTime) / 1000));
+          if (me) {
+            me.finished = true;
+            me.progress = 100;
+            me.finishTime = state.selfFinishTime;
+          }
+        }
+
+        renderLiveProgressBars();
+
+        const payload = {
+          roomCode: state.roomCode,
+          playerId: state.playerId,
+          playerName: state.playerName,
+          progress: prog,
+          finished: state.selfFinished,
+          eliminated: state.eliminated,
+          finishTime: state.selfFinishTime
+        };
+
+        if (state.socket && state.socket.connected) {
+          state.socket.emit('progress_update', payload);
+        } else {
+          broadcastLocal('progress', { players: state.players });
+        }
+
+        if (state.selfFinished) {
+          onLocalPlayerCompleted();
+        }
+      }
+
+      function onLocalPlayerCompleted() {
+        const endMode = state.settings.endMode || 'first_win';
+        if (endMode === 'first_win') {
+          const me = state.players.find(p => p.id === state.playerId || p.name === state.playerName);
+          if (!state.socket || !state.socket.connected) {
+            broadcastLocal('game_over', { winner: me, players: state.players });
+            finishMatchAndShowPodium(me);
+          }
+        } else {
+          // Mode 'continue_after_win' : afficher la bannière de félicitation et attendre les autres
+          $('self-finished-title').textContent = `🥇 Tu as fini en ${formatSeconds(state.selfFinishTime)} !`;
+          $('self-finished-banner').classList.remove('hidden');
+          if (!state.firstFinisherAnnounced) {
+            state.firstFinisherAnnounced = true;
+            showToast(`🥇 Bravo ! Tu as terminé en ${formatSeconds(state.selfFinishTime)} !`, 'success');
+          }
+          checkLocalEndConditions();
+        }
+      }
+
+      function registerPlayerMistake() {
+        if (state.shieldActive) {
+          state.shieldActive = false;
+          showToast('🛡️ Ton Bouclier Kawaii a bloqué l’erreur !', 'success');
+          return false;
+        }
+        state.errors += 1;
+        updateErrorsAndHintsBadges();
+
+        const maxErr = Number(state.settings.maxErrors);
+        if (maxErr !== -1 && state.errors >= maxErr) {
+          state.eliminated = true;
+          const me = state.players.find(p => p.id === state.playerId || p.name === state.playerName);
+          if (me) me.eliminated = true;
+          showToast('💥 Trop d’erreurs ! Tu es éliminé pour cette manche.', 'danger');
+
+          if (state.socket && state.socket.connected) {
+            state.socket.emit('progress_update', {
+              roomCode: state.roomCode,
+              playerId: state.playerId,
+              playerName: state.playerName,
+              progress: computeMyProgress(),
+              finished: false,
+              eliminated: true,
+              finishTime: null
+            });
+          } else {
+            broadcastLocal('progress', { players: state.players });
+            checkLocalEndConditions();
+          }
+          renderLiveProgressBars();
+          return true;
+        }
+        return false;
+      }
+
+      function checkLocalEndConditions() {
+        if (!state.inActiveMatch) return;
+        // En mode en ligne, le serveur émet 'game_over' ; en mode local on évalue directement
+        if (state.socket && state.socket.connected) return;
+
+        const endMode = state.settings.endMode || 'first_win';
+        const active = state.players.filter(p => !p.eliminated && !p.forfeited && !p.finished);
+        const finishers = state.players.filter(p => p.finished && !p.eliminated && !p.forfeited);
+
+        if (endMode === 'first_win' && finishers.length > 0) {
+          const winner = finishers[0];
+          broadcastLocal('game_over', { winner, players: state.players });
+          finishMatchAndShowPodium(winner);
+          return;
+        }
+
+        if (active.length === 0) {
+          const sortedFinishers = [...finishers].sort((a, b) => (a.finishTime || 9999) - (b.finishTime || 9999));
+          const winner = sortedFinishers[0] || null;
+          broadcastLocal('game_over', { winner, players: state.players });
+          finishMatchAndShowPodium(winner);
+        } else if (active.length === 1 && state.players.length > 1 && finishers.length === 0) {
+          const survivor = active[0];
+          survivor.finished = true;
+          survivor.finishTime = Math.max(1, Math.floor((Date.now() - state.startTime) / 1000));
+          broadcastLocal('game_over', { winner: survivor, players: state.players });
+          finishMatchAndShowPodium(survivor);
+        }
+      }
+
+      function finishMatchAndShowPodium(winner) {
+        if (!state.inActiveMatch && $('view-game').classList.contains('hidden')) return;
+        stopAllMatchTimers();
+        state.inActiveMatch = false;
+        state.status = 'lobby';
+        $('self-finished-banner').classList.add('hidden');
+        $('powerup-spawn-area').classList.add('hidden');
+
+        // Mise à jour locale du classement et de l'historique si hors ligne
+        if (!state.socket || !state.socket.connected) {
+          const elapsed = Math.max(1, Math.floor((Date.now() - state.startTime) / 1000));
+          state.players.forEach(p => {
+            let st = state.standings.find(s => s.name === p.name);
+            if (!st) {
+              st = { name: p.name, isBot: p.isBot, wins: 0, losses: 0, bestTime: null };
+              state.standings.push(st);
+            }
+            if (winner && p.id === winner.id) {
+              st.wins += 1;
+              const t = p.finishTime || elapsed;
+              if (st.bestTime === null || t < st.bestTime) st.bestTime = t;
+            } else {
+              st.losses += 1;
+            }
+            p.ready = Boolean(p.isBot);
+          });
+
+          state.history.unshift({
+            roundNumber: state.history.length + 1,
+            game: state.settings.game,
+            size: state.settings.size,
+            winnerName: winner ? winner.name : 'Aucun vainqueur',
+            finishedAt: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+            results: state.players.map(p => ({
+              name: p.name,
+              isWinner: Boolean(winner && p.id === winner.id),
+              progress: p.progress || 0,
+              finished: Boolean(p.finished),
+              forfeited: Boolean(p.forfeited),
+              eliminated: Boolean(p.eliminated),
+              finishTime: p.finishTime || elapsed
+            }))
+          });
+          renderStandings();
+          renderHistory();
+        }
+
+        $('podium-winner-text').textContent = winner
+          ? `Vainqueur : ${winner.name} (${formatSeconds(winner.finishTime || 1)})`
+          : 'Manche terminée sans survivant';
+
+        const sorted = [...state.players].sort((a, b) => {
+          if (a.finished && !b.finished) return -1;
+          if (!a.finished && b.finished) return 1;
+          if (a.finished && b.finished) return (a.finishTime || 9999) - (b.finishTime || 9999);
+          return (b.progress || 0) - (a.progress || 0);
+        });
+
+        const medals = ['🥇', '🥈', '🥉'];
+        $('podium-results-list').innerHTML = sorted.map((p, idx) => {
+          let detail = `${Math.round(p.progress || 0)}%`;
+          if (p.finished) detail = `✓ Terminé en ${formatSeconds(p.finishTime || 1)}`;
+          else if (p.forfeited) detail = '🏳️ Abandon';
+          else if (p.eliminated) detail = '💥 Éliminé';
+
+          return `
+            <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl ${idx === 0 && p.finished ? 'bg-amber-50 border-2 border-amber-300' : 'bg-cream border border-lavender-200'}">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-base">${medals[idx] || '🎀'}</span>
+                <span class="font-extrabold text-xs sm:text-sm text-cocoa truncate">${p.name}</span>
+              </div>
+              <span class="text-xs font-extrabold text-sakura-500 shrink-0">${detail}</span>
+            </div>
+          `;
+        }).join('');
+
+        $('podium-modal').classList.remove('hidden');
+      }
+
+      // =======================================================
+      // BARRES DE PROGRESSION EN DIRECT (HUMAINS + BOTS)
+      // =======================================================
+      function renderLiveProgressBars() {
+        const container = $('live-progress-bars');
+        if (!container) return;
+
+        container.innerHTML = state.players.map(p => {
+          const pct = Math.min(100, Math.max(0, Math.round(p.progress || 0)));
+          const isMe = p.id === state.playerId || p.name === state.playerName;
+          let badge = `${pct}%`;
+          let barColor = isMe
+            ? 'from-sakura-400 to-sakura-500'
+            : p.isBot
+              ? 'from-peach-400 to-amber-400'
+              : 'from-lavender-400 to-mint-400';
+
+          if (p.finished) {
+            badge = `🏆 ${formatSeconds(p.finishTime || 1)}`;
+            barColor = 'from-mint-400 to-emerald-500';
+          } else if (p.forfeited) {
+            badge = '🏳️ Abandon';
+            barColor = 'from-rose-300 to-rose-400';
+          } else if (p.eliminated) {
+            badge = '💥 Éliminé';
+            barColor = 'from-rose-300 to-rose-400';
+          }
+
+          return `
+            <div class="flex flex-col gap-0.5">
+              <div class="flex items-center justify-between text-[11px] font-extrabold">
+                <span class="text-cocoa truncate flex items-center gap-1">
+                  <span>${p.isBot ? '🤖' : isMe ? '🐰' : '✨'}</span>
+                  <span>${p.name}</span>
+                </span>
+                <span class="text-cocoa/80 shrink-0">${badge}</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-cream border border-lavender-100 overflow-hidden">
+                <div class="h-full rounded-full bg-gradient-to-r ${barColor} transition-all duration-300" style="width: ${pct}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // =======================================================
+      // SIMULATION DES BOTS IA
+      // =======================================================
+      function startBotsSimulation() {
+        const botPlayers = state.players.filter(p => p.isBot);
+        const speedMap = {
+          easy: { stepMin: 2, stepMax: 5, tickMs: 1600 },
+          medium: { stepMin: 4, stepMax: 7, tickMs: 1350 },
+          hard: { stepMin: 6, stepMax: 10, tickMs: 1150 },
+          master: { stepMin: 8, stepMax: 13, tickMs: 950 }
+        };
+
+        botPlayers.forEach(bot => {
+          const cfg = speedMap[bot.difficulty] || speedMap.medium;
+          const iv = setInterval(() => {
+            if (!state.inActiveMatch || bot.finished || bot.eliminated || bot.forfeited) {
+              clearInterval(iv);
+              return;
+            }
+            const inc = cfg.stepMin + Math.random() * (cfg.stepMax - cfg.stepMin);
+            bot.progress = Math.min(100, (bot.progress || 0) + inc);
+
+            if (bot.progress >= 100) {
+              bot.progress = 100;
+              bot.finished = true;
+              bot.finishTime = Math.max(1, Math.floor((Date.now() - state.startTime) / 1000));
+              clearInterval(iv);
+            }
+
+            renderLiveProgressBars();
+            updateSpectatorBanner('playing', state.startTime);
+
+            if (state.socket && state.socket.connected) {
+              state.socket.emit('progress_update', {
+                roomCode: state.roomCode,
+                playerId: bot.id,
+                playerName: bot.name,
+                progress: Math.round(bot.progress),
+                finished: bot.finished,
+                eliminated: false,
+                finishTime: bot.finishTime
+              });
+            } else {
+              broadcastLocal('progress', { players: state.players });
+              checkLocalEndConditions();
+            }
+          }, cfg.tickMs);
+
+          state.botIntervals.push(iv);
+        });
+      }
+
+      // =======================================================
+      // BONUS / MALUS AVEC FRÉQUENCE RÉGLABLE
+      // =======================================================
+      function getPowerupDelayMs() {
+        const freq = state.settings.powerupFreq || 'medium';
+        if (freq === 'low') return 20000 + Math.random() * 8000;     // 20 à 28s
+        if (freq === 'high') return 7000 + Math.random() * 4000;     // 7 à 11s
+        return 13000 + Math.random() * 6000;                         // 13 à 19s (Normale)
+      }
+
+      function scheduleNextPowerup() {
+        if (!state.inActiveMatch || !state.settings.powerups) return;
+        state.powerupTimeout = setTimeout(() => {
+          if (!state.inActiveMatch || state.selfFinished || state.eliminated) return;
+          $('powerup-spawn-area').classList.remove('hidden');
+
+          state.powerupHideTimeout = setTimeout(() => {
+            $('powerup-spawn-area').classList.add('hidden');
+            scheduleNextPowerup();
+          }, 5500);
+        }, getPowerupDelayMs());
+      }
+
+      function claimPowerup() {
+        $('powerup-spawn-area').classList.add('hidden');
+        if (state.powerupHideTimeout) clearTimeout(state.powerupHideTimeout);
+
+        const effects = ['hint', 'shield', 'freeze_bots', 'cloud_malus', 'shake_malus'];
+        const chosen = effects[Math.floor(Math.random() * effects.length)];
+
+        if (chosen === 'hint') {
+          showToast('🎁 Bonus : +1 Indice gratuit 💡 !', 'success');
+          if (Number(state.settings.maxHints) !== -1) {
+            state.hintsLeft += 1;
+            updateErrorsAndHintsBadges();
+          }
+        } else if (chosen === 'shield') {
+          state.shieldActive = true;
+          showToast('🎁 Bonus : Bouclier anti-erreur activé 🛡️ !', 'success');
+        } else if (chosen === 'freeze_bots') {
+          showToast('🎁 Bonus : Les Bots IA sont gelés 4s ❄️ !', 'success');
+          state.botIntervals.forEach(iv => clearInterval(iv));
+          state.botIntervals = [];
+          setTimeout(() => {
+            if (state.inActiveMatch && state.isHost) startBotsSimulation();
+          }, 4000);
+        } else {
+          const label = chosen === 'cloud_malus' ? 'Nuage Kawaii ☁️' : 'Secousse Mochi 🍮';
+          showToast(`⚡ Malus envoyé aux rivaux : ${label} !`, 'warning');
+          if (state.socket && state.socket.connected) {
+            state.socket.emit('powerup_attack', {
+              roomCode: state.roomCode,
+              fromName: state.playerName,
+              type: chosen
+            });
+          } else {
+            broadcastLocal('malus', {
+              fromName: state.playerName,
+              malusType: chosen
+            });
+          }
+        }
+
+        scheduleNextPowerup();
+      }
+
+      function applyIncomingMalus(fromName, type) {
+        if (type === 'cloud_malus') {
+          showToast(`☁️ ${fromName} t’envoie un Nuage Kawaii !`, 'warning');
+          const cloud = $('malus-cloud-overlay');
+          cloud.classList.remove('hidden');
+          setTimeout(() => cloud.classList.add('hidden'), 3000);
+        } else {
+          showToast(`🍮 ${fromName} fait trembler ta grille !`, 'warning');
+          const board = $('game-board-wrapper');
+          board.classList.add('shake-grid');
+          setTimeout(() => board.classList.remove('shake-grid'), 500);
+        }
+      }
+
+      // =======================================================
+      // MINI-JEU 1 : SUDOKU (AVEC SURBRILLANCE PAVÉ NUMÉRIQUE)
+      // =======================================================
+      function initSudoku(data) {
+        const size = data.size;
+        state.sudoku.grid = data.puzzle.map(r => [...r]);
+        state.sudoku.fixed = data.puzzle.map(r => r.map(v => v !== 0));
+        state.sudoku.selected = null;
+        state.sudoku.highlightedNum = null;
+
+        $('sudoku-controls').classList.remove('hidden');
+        renderSudokuNumpad(size);
+        renderSudokuBoard();
+      }
+
+      function renderSudokuNumpad(size) {
+        const pad = $('sudoku-numpad');
+        pad.className = size === 4
+          ? 'grid grid-cols-4 gap-2 w-full max-w-xs mx-auto'
+          : size === 6
+            ? 'grid grid-cols-6 gap-1.5 w-full max-w-sm mx-auto'
+            : 'grid grid-cols-9 gap-1 w-full';
+
+        pad.innerHTML = Array.from({ length: size }, (_, i) => {
+          const num = i + 1;
+          const active = state.sudoku.highlightedNum === num;
+          return `
+            <button type="button" data-num="${num}"
+              class="sudoku-num-btn btn-bounce py-2.5 rounded-2xl font-display font-bold text-sm sm:text-base border-2 ${
+                active
+                  ? 'bg-amber-300 border-amber-500 text-cocoa shadow-sm'
+                  : 'bg-sakura-50 hover:bg-sakura-100 border-sakura-200 text-cocoa'
+              }">
+              ${num}
+            </button>
+          `;
+        }).join('');
+
+        document.querySelectorAll('.sudoku-num-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const num = Number(btn.dataset.num);
+            handleSudokuNumpadClick(num);
+          });
+        });
+      }
+
+      function handleSudokuNumpadClick(num) {
+        if (!state.inActiveMatch || state.selfFinished || state.eliminated) return;
+
+        // Toujours mettre en surbrillance dorée ce chiffre dans toute la grille
+        state.sudoku.highlightedNum = num;
+        renderSudokuNumpad(state.gameData.size);
+
+        const sel = state.sudoku.selected;
+        if (sel && !state.sudoku.fixed[sel.r][sel.c]) {
+          const solVal = state.gameData.solution[sel.r][sel.c];
+          state.sudoku.grid[sel.r][sel.c] = num;
+
+          if (num !== solVal) {
+            registerPlayerMistake();
+          }
+          syncMyProgressNow();
+        }
+
+        renderSudokuBoard();
+      }
+
+      function renderSudokuBoard() {
+        const data = state.gameData;
+        const size = data.size;
+        const { boxRows, boxCols, solution } = data;
+        const sel = state.sudoku.selected;
+        const hl = state.sudoku.highlightedNum;
+
+        const maxPx = size === 9 ? 'max-w-[350px]' : size === 6 ? 'max-w-[320px]' : 'max-w-[260px]';
+        const cellText = size === 9 ? 'text-sm sm:text-base' : 'text-lg sm:text-xl';
+
+        let html = `<div class="grid w-full ${maxPx} aspect-square border-2 border-cocoa rounded-2xl overflow-hidden bg-white" style="grid-template-columns: repeat(${size}, minmax(0, 1fr));">`;
+
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            const val = state.sudoku.grid[r][c];
+            const isFixed = state.sudoku.fixed[r][c];
+            const isSelected = sel && sel.r === r && sel.c === c;
+            const isHighlighted = hl !== null && val === hl && val !== 0;
+            const isWrong = val !== 0 && val !== solution[r][c];
+
+            const thickRight = (c + 1) % boxCols === 0 && c < size - 1 ? 'border-r-2 border-r-cocoa' : 'border-r border-r-lavender-200';
+            const thickBottom = (r + 1) % boxRows === 0 && r < size - 1 ? 'border-b-2 border-b-cocoa' : 'border-b border-b-lavender-200';
+
+            let bg = isFixed ? 'bg-lavender-50/70' : 'bg-white';
+            if (isHighlighted) bg = 'bg-amber-200';
+            if (isSelected) bg = 'bg-sakura-200';
+
+            let txtColor = isFixed ? 'text-cocoa font-black' : 'text-lavender-500 font-extrabold';
+            if (isWrong) txtColor = 'text-rose-500 font-black';
+
+            html += `
+              <button type="button" data-r="${r}" data-c="${c}"
+                class="sudoku-cell flex items-center justify-center ${cellText} ${thickRight} ${thickBottom} ${bg} ${txtColor} transition-colors focus:outline-none">
+                ${val !== 0 ? val : ''}
+              </button>
+            `;
+          }
+        }
+        html += '</div>';
+        $('game-board').innerHTML = html;
+
+        document.querySelectorAll('.sudoku-cell').forEach(cell => {
+          cell.addEventListener('click', () => {
+            const r = Number(cell.dataset.r);
+            const c = Number(cell.dataset.c);
+            state.sudoku.selected = { r, c };
+            const val = state.sudoku.grid[r][c];
+            if (val !== 0) {
+              state.sudoku.highlightedNum = val;
+              renderSudokuNumpad(size);
+            }
+            renderSudokuBoard();
+          });
+        });
+      }
+
+      // =======================================================
+      // MINI-JEU 2 : DÉMINEUR (ZONE SÛRE + DRAPEAU MOBILE FIABLE)
+      // =======================================================
+      function initMinesweeper(data) {
+        const size = data.size;
+        state.mine.revealed = Array.from({ length: size }, () => Array(size).fill(false));
+        state.mine.flagged = Array.from({ length: size }, () => Array(size).fill(false));
+        state.mine.mode = 'dig';
+        state.mine.longPressTriggered = false;
+
+        // Ouvrir proprement la zone sûre initiale une seule fois
+        if (data.safeStart) {
+          floodRevealMinesweeper(data.safeStart.r, data.safeStart.c);
+        }
+
+        $('minesweeper-controls').classList.remove('hidden');
+        updateMinesweeperControlsUI();
+        renderMinesweeperBoard();
+        syncMyProgressNow();
+      }
+
+      function updateMinesweeperControlsUI() {
+        const size = state.gameData.size;
+        let flags = 0;
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (state.mine.flagged[r][c]) flags++;
+          }
+        }
+        $('mine-flags-counter').textContent = `🚩 ${flags} / ${state.gameData.totalMines}`;
+
+        const digBtn = $('btn-mine-mode-dig');
+        const flagBtn = $('btn-mine-mode-flag');
+        if (state.mine.mode === 'dig') {
+          digBtn.className = 'btn-bounce px-3 py-2 rounded-xl bg-mint-400 text-white font-extrabold text-xs shadow-sm';
+          flagBtn.className = 'btn-bounce px-3 py-2 rounded-xl bg-white text-cocoa font-extrabold text-xs border border-lavender-200';
+        } else {
+          digBtn.className = 'btn-bounce px-3 py-2 rounded-xl bg-white text-cocoa font-extrabold text-xs border border-lavender-200';
+          flagBtn.className = 'btn-bounce px-3 py-2 rounded-xl bg-sakura-500 text-white font-extrabold text-xs shadow-sm';
+        }
+      }
+
+      function toggleMineFlag(r, c) {
+        if (!state.inActiveMatch || state.selfFinished || state.eliminated) return;
+        if (state.mine.revealed[r][c]) return;
+        state.mine.flagged[r][c] = !state.mine.flagged[r][c];
+        updateMinesweeperControlsUI();
+        renderMinesweeperBoard();
+      }
+
+      function floodRevealMinesweeper(startR, startC) {
+        const size = state.gameData.size;
+        const stack = [[startR, startC]];
+        while (stack.length > 0) {
+          const [r, c] = stack.pop();
+          if (r < 0 || r >= size || c < 0 || c >= size) continue;
+          if (state.mine.revealed[r][c] || state.mine.flagged[r][c]) continue;
+          if (state.gameData.grid[r][c].mine) continue;
+
+          state.mine.revealed[r][c] = true;
+          if (state.gameData.grid[r][c].adjacent === 0) {
+            for (let dr = -1; dr <= 1; dr++) {
+              for (let dc = -1; dc <= 1; dc++) {
+                if (dr !== 0 || dc !== 0) stack.push([r + dr, c + dc]);
+              }
+            }
+          }
+        }
+      }
+
+      function digMineCell(r, c) {
+        if (!state.inActiveMatch || state.selfFinished || state.eliminated) return;
+        if (state.mine.revealed[r][c] || state.mine.flagged[r][c]) return;
+
+        const cell = state.gameData.grid[r][c];
+        if (cell.mine) {
+          state.mine.flagged[r][c] = true;
+          showToast('💣 Oups ! Une bombe était cachée ici !', 'danger');
+          registerPlayerMistake();
+          updateMinesweeperControlsUI();
+          renderMinesweeperBoard();
+          return;
+        }
+
+        floodRevealMinesweeper(r, c);
+        updateMinesweeperControlsUI();
+        renderMinesweeperBoard();
+        syncMyProgressNow();
+      }
+
+      function renderMinesweeperBoard() {
+        const data = state.gameData;
+        const size = data.size;
+        const maxPx = size === 12 ? 'max-w-[360px]' : size === 10 ? 'max-w-[330px]' : 'max-w-[300px]';
+        const numColors = ['', 'text-blue-600', 'text-emerald-600', 'text-rose-500', 'text-purple-600', 'text-amber-600', 'text-teal-600', 'text-cocoa', 'text-gray-600'];
+
+        let html = `<div class="grid gap-1 w-full ${maxPx} aspect-square p-1.5 rounded-2xl bg-lavender-100 border-2 border-lavender-200" style="grid-template-columns: repeat(${size}, minmax(0, 1fr));">`;
+
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            const rev = state.mine.revealed[r][c];
+            const flg = state.mine.flagged[r][c];
+            const adj = data.grid[r][c].adjacent;
+
+            if (rev) {
+              html += `
+                <div class="rounded-lg bg-white flex items-center justify-center font-display font-bold text-xs sm:text-sm ${numColors[adj] || ''}">
+                  ${adj > 0 ? adj : ''}
+                </div>
+              `;
+            } else {
+              html += `
+                <button type="button" data-r="${r}" data-c="${c}"
+                  class="mine-cell rounded-lg ${flg ? 'bg-sakura-100 border border-sakura-300' : 'bg-gradient-to-b from-mint-200 to-mint-400/80 hover:brightness-105'} flex items-center justify-center text-xs sm:text-sm font-bold shadow-xs select-none">
+                  ${flg ? '🚩' : ''}
+                </button>
+              `;
+            }
+          }
+        }
+        html += '</div>';
+        $('game-board').innerHTML = html;
+
+        document.querySelectorAll('.mine-cell').forEach(btn => {
+          const r = Number(btn.dataset.r);
+          const c = Number(btn.dataset.c);
+
+          btn.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            toggleMineFlag(r, c);
+          });
+
+          btn.addEventListener('pointerdown', (e) => {
+            if (e.button === 2) return;
+            state.mine.longPressTriggered = false;
+            clearTimeout(state.mine.longPressTimer);
+            state.mine.longPressTimer = setTimeout(() => {
+              state.mine.longPressTriggered = true;
+              toggleMineFlag(r, c);
+            }, 420);
+          });
+
+          btn.addEventListener('pointerup', (e) => {
+            clearTimeout(state.mine.longPressTimer);
+            if (e.button === 2) return;
+            if (state.mine.longPressTriggered) {
+              state.mine.longPressTriggered = false;
+              return;
+            }
+            if (state.mine.mode === 'flag') {
+              toggleMineFlag(r, c);
+            } else {
+              digMineCell(r, c);
+            }
+          });
+
+          btn.addEventListener('pointerleave', () => {
+            clearTimeout(state.mine.longPressTimer);
+          });
+        });
+      }
+
+      // =======================================================
+      // MINI-JEU 3 : QUEENS (GLISSEMENT CONTINU LIGNES/COLONNES)
+      // =======================================================
+      function initQueens(data) {
+        const size = data.size;
+        state.queens.marks = Array.from({ length: size }, () => Array(size).fill(0));
+        state.queens.isDragging = false;
+        state.queens.visitedDuringDrag.clear();
+
+        $('queens-controls').classList.remove('hidden');
+        renderQueensBoard();
+      }
+
+      function getQueensConflicts() {
+        const size = state.gameData.size;
+        const regions = state.gameData.regions;
+        const crowns = [];
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (state.queens.marks[r][c] === 2) {
+              crowns.push({ r, c, reg: regions[r][c] });
+            }
+          }
+        }
+        const badSet = new Set();
+        for (let i = 0; i < crowns.length; i++) {
+          for (let j = i + 1; j < crowns.length; j++) {
+            const a = crowns[i], b = crowns[j];
+            const sameRow = a.r === b.r;
+            const sameCol = a.c === b.c;
+            const sameReg = a.reg === b.reg;
+            const touching = Math.abs(a.r - b.r) <= 1 && Math.abs(a.c - b.c) <= 1;
+            if (sameRow || sameCol || sameReg || touching) {
+              badSet.add(`${a.r},${a.c}`);
+              badSet.add(`${b.r},${b.c}`);
+            }
+          }
+        }
+        return badSet;
+      }
+
+      function hasAnyQueensConflict() {
+        return getQueensConflicts().size > 0;
+      }
+
+      function applyQueensDragCell(cellEl) {
+        if (!cellEl || !cellEl.classList.contains('queens-cell')) return;
+        const r = Number(cellEl.dataset.r);
+        const c = Number(cellEl.dataset.c);
+        const key = `${r},${c}`;
+        if (state.queens.visitedDuringDrag.has(key)) return;
+        state.queens.visitedDuringDrag.add(key);
+
+        const cur = state.queens.marks[r][c];
+        // Ne jamais écraser une couronne (2) pendant un glissement de croix
+        if (cur === 2) return;
+
+        if (state.queens.dragTargetState === 1 && cur === 0) {
+          state.queens.marks[r][c] = 1;
+          cellEl.innerHTML = '<span class="text-rose-500 font-black text-xs sm:text-sm">✕</span>';
+        } else if (state.queens.dragTargetState === 0 && cur === 1) {
+          state.queens.marks[r][c] = 0;
+          cellEl.innerHTML = '';
+        }
+      }
+
+      function renderQueensBoard() {
+        const data = state.gameData;
+        const size = data.size;
+        const conflicts = getQueensConflicts();
+        const maxPx = size === 8 ? 'max-w-[350px]' : 'max-w-[320px]';
+
+        let html = `<div id="queens-grid-container" class="queens-touch-lock grid w-full ${maxPx} aspect-square rounded-2xl overflow-hidden border-2 border-cocoa shadow-sm" style="grid-template-columns: repeat(${size}, minmax(0, 1fr));">`;
+
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            const regId = data.regions[r][c] % QUEENS_PALETTE.length;
+            const pal = QUEENS_PALETTE[regId];
+            const mark = state.queens.marks[r][c];
+            const isBad = conflicts.has(`${r},${c}`);
+
+            const topDiff = r === 0 || data.regions[r - 1][c] !== data.regions[r][c];
+            const leftDiff = c === 0 || data.regions[r][c - 1] !== data.regions[r][c];
+            const borderStyle = `
+              background-color: ${isBad ? '#FECDD3' : pal.bg};
+              border-top: ${topDiff ? '2px solid #4A3B47' : '1px solid rgba(74,59,71,0.18)'};
+              border-left: ${leftDiff ? '2px solid #4A3B47' : '1px solid rgba(74,59,71,0.18)'};
+            `;
+
+            let inner = '';
+            if (mark === 1) inner = '<span class="text-rose-500 font-black text-xs sm:text-sm">✕</span>';
+            if (mark === 2) inner = `<span class="text-base sm:text-lg ${isBad ? 'animate-bounce' : ''}">👑</span>`;
+
+            html += `
+              <div data-r="${r}" data-c="${c}" style="${borderStyle}"
+                class="queens-cell flex items-center justify-center cursor-pointer transition-colors">
+                ${inner}
+              </div>
+            `;
+          }
+        }
+        html += '</div>';
+        $('game-board').innerHTML = html;
+
+        const gridEl = $('queens-grid-container');
+        if (!gridEl) return;
+
+        let startCell = null;
+
+        gridEl.addEventListener('pointerdown', (e) => {
+          if (!state.inActiveMatch || state.selfFinished || state.eliminated) return;
+          const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('.queens-cell');
+          if (!target) return;
+
+          e.preventDefault();
+          gridEl.setPointerCapture(e.pointerId);
+
+          const r = Number(target.dataset.r);
+          const c = Number(target.dataset.c);
+          const cur = state.queens.marks[r][c];
+
+          startCell = { r, c };
+          state.queens.isDragging = true;
+          state.queens.visitedDuringDrag.clear();
+          state.queens.visitedDuringDrag.add(`${r},${c}`);
+          // Si on démarre sur un X, le glissement gomme les X ; sinon il pose des X
+          state.queens.dragTargetState = cur === 1 ? 0 : 1;
+        });
+
+        gridEl.addEventListener('pointermove', (e) => {
+          if (!state.queens.isDragging) return;
+          const hovered = document.elementFromPoint(e.clientX, e.clientY)?.closest('.queens-cell');
+          if (!hovered) return;
+
+          // Dès qu'on entre sur une 2ème case, appliquer aussi la case de départ en mode tracé de X
+          if (startCell && state.queens.visitedDuringDrag.size === 1) {
+            const firstEl = gridEl.querySelector(`.queens-cell[data-r="${startCell.r}"][data-c="${startCell.c}"]`);
+            state.queens.visitedDuringDrag.clear();
+            applyQueensDragCell(firstEl);
+          }
+          applyQueensDragCell(hovered);
+        });
+
+        const endDrag = () => {
+          if (!state.queens.isDragging) return;
+          const wasSingleTap = state.queens.visitedDuringDrag.size <= 1 && startCell;
+          state.queens.isDragging = false;
+
+          if (wasSingleTap) {
+            const { r, c } = startCell;
+            // Cycle tap simple : 0 (vide) -> 1 (X) -> 2 (Couronne) -> 0 (vide)
+            state.queens.marks[r][c] = (state.queens.marks[r][c] + 1) % 3;
+          }
+
+          startCell = null;
+          state.queens.visitedDuringDrag.clear();
+          renderQueensBoard();
+          syncMyProgressNow();
+        };
+
+        gridEl.addEventListener('pointerup', endDrag);
+        gridEl.addEventListener('pointercancel', endDrag);
+      }
+
+      function autoFillQueensCrosses() {
+        if (!state.inActiveMatch || state.selfFinished || state.eliminated) return;
+        const size = state.gameData.size;
+        const regions = state.gameData.regions;
+        const crowns = [];
+
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (state.queens.marks[r][c] === 2) crowns.push({ r, c, reg: regions[r][c] });
+          }
+        }
+
+        if (crowns.length === 0) {
+          showToast('Place d’abord au moins une couronne 👑 !', 'info');
+          return;
+        }
+
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (state.queens.marks[r][c] !== 0) continue;
+            const reg = regions[r][c];
+            const blocked = crowns.some(cr =>
+              cr.r === r || cr.c === c || cr.reg === reg ||
+              (Math.abs(cr.r - r) <= 1 && Math.abs(cr.c - c) <= 1)
+            );
+            if (blocked) state.queens.marks[r][c] = 1;
+          }
+        }
+        renderQueensBoard();
+      }
+
+      // =======================================================
+      // UTILISATION DES INDICES / AIDES (💡)
+      // =======================================================
+      function useHint() {
+        if (!state.inActiveMatch || state.selfFinished || state.eliminated) return;
+        const unlimited = Number(state.settings.maxHints) === -1;
+        if (!unlimited && state.hintsLeft <= 0) {
+          showToast('Plus d’indices disponibles pour cette manche 💡', 'warning');
+          return;
+        }
+
+        const data = state.gameData;
+        const size = data.size;
+        let used = false;
+
+        if (data.type === 'sudoku') {
+          const emptyCells = [];
+          for (let r = 0; r < size; r++) {
+            for (let c = 0; c < size; c++) {
+              if (state.sudoku.grid[r][c] !== data.solution[r][c]) {
+                emptyCells.push({ r, c });
+              }
+            }
+          }
+          if (emptyCells.length > 0) {
+            const pick = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+            state.sudoku.grid[pick.r][pick.c] = data.solution[pick.r][pick.c];
+            state.sudoku.fixed[pick.r][pick.c] = true;
+            state.sudoku.selected = pick;
+            state.sudoku.highlightedNum = data.solution[pick.r][pick.c];
+            renderSudokuNumpad(size);
+            renderSudokuBoard();
+            used = true;
+          }
+        } else if (data.type === 'minesweeper') {
+          const safeHidden = [];
+          for (let r = 0; r < size; r++) {
+            for (let c = 0; c < size; c++) {
+              if (!data.grid[r][c].mine && !state.mine.revealed[r][c]) {
+                safeHidden.push({ r, c });
+              }
+            }
+          }
+          if (safeHidden.length > 0) {
+            const pick = safeHidden[Math.floor(Math.random() * safeHidden.length)];
+            floodRevealMinesweeper(pick.r, pick.c);
+            updateMinesweeperControlsUI();
+            renderMinesweeperBoard();
+            used = true;
+          }
+        } else if (data.type === 'queens') {
+          const missing = data.solution.filter(pos => state.queens.marks[pos.r][pos.c] !== 2);
+          if (missing.length > 0) {
+            const pick = missing[Math.floor(Math.random() * missing.length)];
+            state.queens.marks[pick.r][pick.c] = 2;
+            renderQueensBoard();
+            used = true;
+          }
+        }
+
+        if (used) {
+          if (!unlimited) state.hintsLeft -= 1;
+          updateErrorsAndHintsBadges();
+          showToast('💡 Indice révélé !', 'success');
+          syncMyProgressNow();
+        }
+      }
+
+      // =======================================================
+      // ABANDONNER & RETOUR AU SALON EN SPECTATEUR
+      // =======================================================
+      function forfeitMatch() {
+        if (!state.inActiveMatch) return;
+        state.forfeited = true;
+        state.eliminated = true;
+        state.inActiveMatch = false;
+
+        const me = state.players.find(p => p.id === state.playerId || p.name === state.playerName);
+        if (me) {
+          me.forfeited = true;
+          me.eliminated = true;
+          me.ready = false;
+        }
+
+        if (state.socket && state.socket.connected) {
+          state.socket.emit('forfeit_game', { roomCode: state.roomCode });
+        } else {
+          broadcastLocal('progress', { players: state.players });
+          checkLocalEndConditions();
+        }
+
+        renderLobbyPlayers();
+        updateSpectatorBanner('playing', state.startTime);
+        switchView('lobby');
+        showToast('🏳️ Tu as abandonné — suivi en direct activé au salon !', 'info');
+      }
+
+      // =======================================================
+      // CODE BACKEND COMPLET (server.js) POUR LA MODALE SERVEUR
+      // =======================================================
+      const SERVER_JS_CODE = `const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
+const cors = require('cors');
+
+const app = express();
+app.use(cors());
+
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: { origin: '*', methods: ['GET', 'POST'] }
+});
+
+app.get('/', (req, res) => {
+  res.json({
+    status: 'ok',
+    service: 'Duel Arcade Kawaii Server',
+    activeRooms: Object.keys(rooms).length,
+    timestamp: new Date().toISOString()
+  });
+});
+
+const rooms = {};
+
+function createDefaultRoom(code) {
+  return {
+    code,
+    hostId: null,
+    status: 'lobby',
+    roundId: null,
+    startTime: null,
+    players: [],
+    settings: {
+      game: 'sudoku',
+      size: 6,
+      difficulty: 'medium',
+      maxErrors: 3,
+      maxHints: 2,
+      endMode: 'first_win', // 'first_win' | 'continue_after_win'
+      powerups: true,
+      powerupFreq: 'medium'
+    },
+    gameData: null,
+    standings: {},
+    history: []
+  };
+}
+
+function getRoomSnapshot(room) {
+  return {
+    roomCode: room.code,
+    hostId: room.hostId,
+    status: room.status,
+    roundId: room.roundId,
+    startTime: room.startTime,
+    players: room.players,
+    settings: room.settings,
+    standings: Object.values(room.standings),
+    history: room.history
+  };
+}
+
+function ensureStanding(room, name, isBot = false) {
+  if (!room.standings[name]) {
+    room.standings[name] = { name, isBot: !!isBot, wins: 0, losses: 0, bestTime: null };
+  }
+  return room.standings[name];
+}
+
+function shuffle(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function generateSudoku(size = 6, difficulty = 'medium') {
+  const boxRows = size === 4 ? 2 : size === 6 ? 2 : 3;
+  const boxCols = size === 4 ? 2 : size === 6 ? 3 : 3;
+  const board = Array.from({ length: size }, () => Array(size).fill(0));
+
+  function isValid(r, c, num) {
+    for (let i = 0; i < size; i++) {
+      if (board[r][i] === num || board[i][c] === num) return false;
+    }
+    const startR = Math.floor(r / boxRows) * boxRows;
+    const startC = Math.floor(c / boxCols) * boxCols;
+    for (let i = 0; i < boxRows; i++) {
+      for (let j = 0; j < boxCols; j++) {
+        if (board[startR + i][startC + j] === num) return false;
+      }
+    }
+    return true;
+  }
+
+  function solve(idx = 0) {
+    if (idx === size * size) return true;
+    const r = Math.floor(idx / size);
+    const c = idx % size;
+    for (const num of shuffle(Array.from({ length: size }, (_, i) => i + 1))) {
+      if (isValid(r, c, num)) {
+        board[r][c] = num;
+        if (solve(idx + 1)) return true;
+        board[r][c] = 0;
+      }
+    }
+    return false;
+  }
+
+  solve(0);
+  const solution = board.map(row => [...row]);
+  const puzzle = board.map(row => [...row]);
+  const removeRatio = difficulty === 'easy' ? 0.38 : difficulty === 'hard' ? 0.58 : 0.48;
+  const toRemove = Math.floor(size * size * removeRatio);
+  shuffle(Array.from({ length: size * size }, (_, i) => i)).slice(0, toRemove).forEach(pos => {
+    puzzle[Math.floor(pos / size)][pos % size] = 0;
+  });
+
+  return { type: 'sudoku', size, boxRows, boxCols, puzzle, solution };
+}
+
+function generateMinesweeper(size = 10, difficulty = 'medium') {
+  const density = difficulty === 'easy' ? 0.13 : difficulty === 'hard' ? 0.22 : 0.17;
+  const totalMines = Math.max(6, Math.floor(size * size * density));
+  const safeR = Math.floor(size / 2);
+  const safeC = Math.floor(size / 2);
+  const grid = Array.from({ length: size }, () =>
+    Array.from({ length: size }, () => ({ mine: false, adjacent: 0 }))
+  );
+
+  const candidates = [];
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (Math.abs(r - safeR) <= 1 && Math.abs(c - safeC) <= 1) continue;
+      candidates.push([r, c]);
+    }
+  }
+  shuffle(candidates).slice(0, totalMines).forEach(([r, c]) => { grid[r][c].mine = true; });
+
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (grid[r][c].mine) continue;
+      let count = 0;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const nr = r + dr, nc = c + dc;
+          if (nr >= 0 && nr < size && nc >= 0 && nc < size && grid[nr][nc].mine) count++;
+        }
+      }
+      grid[r][c].adjacent = count;
+    }
+  }
+  return { type: 'minesweeper', size, totalMines, safeStart: { r: safeR, c: safeC }, grid };
+}
+
+function generateQueens(size = 7) {
+  const cols = Array(size).fill(-1);
+  function isSafe(r, c) {
+    for (let pr = 0; pr < r; pr++) {
+      const pc = cols[pr];
+      if (pc === c) return false;
+      if (Math.abs(pr - r) <= 1 && Math.abs(pc - c) <= 1) return false;
+    }
+    return true;
+  }
+  function placeQueen(r = 0) {
+    if (r === size) return true;
+    for (const c of shuffle(Array.from({ length: size }, (_, i) => i))) {
+      if (isSafe(r, c)) {
+        cols[r] = c;
+        if (placeQueen(r + 1)) return true;
+        cols[r] = -1;
+      }
+    }
+    return false;
+  }
+  placeQueen(0);
+  const solution = cols.map((c, r) => ({ r, c }));
+  const regions = Array.from({ length: size }, () => Array(size).fill(-1));
+  const queues = solution.map((pos, id) => {
+    regions[pos.r][pos.c] = id;
+    return [[pos.r, pos.c]];
+  });
+  let remaining = size * size - size;
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  while (remaining > 0) {
+    for (const id of shuffle(Array.from({ length: size }, (_, i) => i))) {
+      if (queues[id].length === 0) continue;
+      const idx = Math.floor(Math.random() * queues[id].length);
+      const [r, c] = queues[id][idx];
+      const neighbors = shuffle(dirs)
+        .map(([dr, dc]) => [r + dr, c + dc])
+        .filter(([nr, nc]) => nr >= 0 && nr < size && nc >= 0 && nc < size && regions[nr][nc] === -1);
+      if (neighbors.length === 0) {
+        queues[id].splice(idx, 1);
+      } else {
+        const [nr, nc] = neighbors[0];
+        regions[nr][nc] = id;
+        queues[id].push([nr, nc]);
+        remaining--;
+      }
+    }
+  }
+  return { type: 'queens', size, regions, solution };
+}
+
+function buildGameData(settings) {
+  const game = settings.game || 'sudoku';
+  const size = Number(settings.size) || (game === 'minesweeper' ? 10 : game === 'queens' ? 7 : 6);
+  const difficulty = settings.difficulty || 'medium';
+  if (game === 'minesweeper') return generateMinesweeper(size, difficulty);
+  if (game === 'queens') return generateQueens(size);
+  return generateSudoku(size, difficulty);
+}
+
+function checkAllReadyAndLaunch(room) {
+  if (!room || room.status !== 'lobby') return;
+  const humans = room.players.filter(p => !p.isBot);
+  if (humans.length === 0) return;
+  if (!room.players.every(p => p.isBot || p.ready)) return;
+
+  room.status = 'countdown';
+  room.roundId = \`\${room.code}-\${Date.now()}\`;
+  room.gameData = buildGameData(room.settings);
+
+  room.players.forEach(p => {
+    p.progress = 0;
+    p.finished = false;
+    p.eliminated = false;
+    p.forfeited = false;
+    p.finishTime = null;
+  });
+
+  io.to(room.code).emit('countdown_start', {
+    roomCode: room.code,
+    roundId: room.roundId,
+    seconds: 3,
+    settings: room.settings
+  });
+
+  setTimeout(() => {
+    const currentRoom = rooms[room.code];
+    if (!currentRoom || currentRoom.status !== 'countdown') return;
+    currentRoom.status = 'playing';
+    currentRoom.startTime = Date.now();
+
+    io.to(currentRoom.code).emit('game_start', {
+      roomCode: currentRoom.code,
+      roundId: currentRoom.roundId,
+      startTime: currentRoom.startTime,
+      settings: currentRoom.settings,
+      players: currentRoom.players,
+      gameData: currentRoom.gameData
+    });
+  }, 3000);
+}
+
+function finalizeMatch(room, winnerPlayer) {
+  if (!room || room.status !== 'playing') return;
+  room.status = 'lobby';
+  const elapsedSec = room.startTime ? Math.max(1, Math.floor((Date.now() - room.startTime) / 1000)) : 0;
+
+  room.players.forEach(p => {
+    const st = ensureStanding(room, p.name, p.isBot);
+    if (winnerPlayer && p.id === winnerPlayer.id) {
+      st.wins += 1;
+      const t = p.finishTime || elapsedSec;
+      if (st.bestTime === null || t < st.bestTime) st.bestTime = t;
+    } else {
+      st.losses += 1;
+    }
+    p.ready = !!p.isBot;
+  });
+
+  const roundEntry = {
+    roundNumber: room.history.length + 1,
+    game: room.settings.game,
+    size: room.settings.size,
+    winnerName: winnerPlayer ? winnerPlayer.name : 'Aucun vainqueur',
+    finishedAt: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+    results: room.players.map(p => ({
+      id: p.id,
+      name: p.name,
+      isBot: !!p.isBot,
+      isWinner: !!(winnerPlayer && p.id === winnerPlayer.id),
+      progress: p.progress || 0,
+      finished: !!p.finished,
+      forfeited: !!p.forfeited,
+      eliminated: !!p.eliminated,
+      finishTime: p.finishTime || elapsedSec
+    }))
+  };
+
+  room.history.unshift(roundEntry);
+  if (room.history.length > 20) room.history.pop();
+
+  io.to(room.code).emit('game_over', {
+    roomCode: room.code,
+    roundId: room.roundId,
+    winner: winnerPlayer || null,
+    players: room.players,
+    standings: Object.values(room.standings),
+    history: room.history
+  });
+
+  io.to(room.code).emit('room_update', getRoomSnapshot(room));
+}
+
+function evaluateMatchProgressState(room) {
+  if (!room || room.status !== 'playing') return;
+  const endMode = room.settings.endMode || 'first_win';
+  const activePlayers = room.players.filter(p => !p.eliminated && !p.forfeited && !p.finished);
+  const finishers = room.players.filter(p => p.finished && !p.eliminated && !p.forfeited);
+
+  if (endMode === 'first_win' && finishers.length > 0) {
+    const firstWinner = [...finishers].sort((a, b) => (a.finishTime || 9999) - (b.finishTime || 9999))[0];
+    finalizeMatch(room, firstWinner);
+    return;
+  }
+
+  if (activePlayers.length === 0) {
+    const topWinner = finishers.length > 0
+      ? [...finishers].sort((a, b) => (a.finishTime || 9999) - (b.finishTime || 9999))[0]
+      : null;
+    finalizeMatch(room, topWinner);
+  } else if (activePlayers.length === 1 && room.players.length > 1 && finishers.length === 0) {
+    const lastSurvivor = activePlayers[0];
+    lastSurvivor.finished = true;
+    lastSurvivor.finishTime = room.startTime ? Math.max(1, Math.floor((Date.now() - room.startTime) / 1000)) : 1;
+    finalizeMatch(room, lastSurvivor);
+  }
+}
+
+function removeSocketFromRoom(socket, targetRoomCode) {
+  const code = (targetRoomCode || socket.data.roomCode || '').toUpperCase();
+  if (!code || !rooms[code]) return;
+  const room = rooms[code];
+  socket.leave(code);
+  if (socket.data.roomCode === code) socket.data.roomCode = null;
+
+  const idx = room.players.findIndex(p => p.id === socket.id);
+  if (idx !== -1) {
+    const leaving = room.players[idx];
+    if (room.status === 'playing') {
+      leaving.eliminated = true;
+      leaving.forfeited = true;
+      io.to(code).emit('players_progress', { roomCode: code, players: room.players });
+      evaluateMatchProgressState(room);
+    }
+    room.players.splice(idx, 1);
+  }
+
+  const remainingHumans = room.players.filter(p => !p.isBot);
+  if (remainingHumans.length === 0) {
+    delete rooms[code];
+    return;
+  }
+  if (room.hostId === socket.id) {
+    room.hostId = remainingHumans[0].id;
+  }
+  io.to(code).emit('room_update', getRoomSnapshot(room));
+  checkAllReadyAndLaunch(room);
+}
+
+io.on('connection', (socket) => {
+  socket.on('join_room', ({ roomCode, playerName }) => {
+    const code = String(roomCode || '').trim().toUpperCase();
+    if (!code) return;
+    if (socket.data.roomCode && socket.data.roomCode !== code) {
+      removeSocketFromRoom(socket, socket.data.roomCode);
+    }
+    if (!rooms[code]) rooms[code] = createDefaultRoom(code);
+
+    const room = rooms[code];
+    socket.join(code);
+    socket.data.roomCode = code;
+
+    const cleanName = String(playerName || 'Joueur').trim().slice(0, 18) || 'Joueur';
+    ensureStanding(room, cleanName, false);
+
+    let existing = room.players.find(p => p.id === socket.id || (!p.isBot && p.name === cleanName));
+    if (!existing) {
+      if (!room.hostId) room.hostId = socket.id;
+      existing = {
+        id: socket.id,
+        name: cleanName,
+        isBot: false,
+        difficulty: 'medium',
+        ready: false,
+        progress: 0,
+        finished: false,
+        eliminated: false,
+        forfeited: false,
+        finishTime: null
+      };
+      room.players.push(existing);
+    } else {
+      if (room.hostId === existing.id) room.hostId = socket.id;
+      existing.id = socket.id;
+      existing.name = cleanName;
+    }
+    io.to(code).emit('room_update', getRoomSnapshot(room));
+  });
+
+  socket.on('leave_room', ({ roomCode }) => removeSocketFromRoom(socket, roomCode));
+
+  socket.on('update_settings', ({ roomCode, settings }) => {
+    const code = String(roomCode || socket.data.roomCode || '').toUpperCase();
+    const room = rooms[code];
+    if (!room || room.hostId !== socket.id) return;
+    room.settings = { ...room.settings, ...settings };
+    io.to(code).emit('room_update', getRoomSnapshot(room));
+  });
+
+  socket.on('sync_bots', ({ roomCode, bots }) => {
+    const code = String(roomCode || socket.data.roomCode || '').toUpperCase();
+    const room = rooms[code];
+    if (!room || room.hostId !== socket.id) return;
+    const humans = room.players.filter(p => !p.isBot);
+    const botPlayers = (Array.isArray(bots) ? bots : []).slice(0, 3).map((b, i) => {
+      const botName = b.name || \`Bot \${i + 1}\`;
+      ensureStanding(room, botName, true);
+      return {
+        id: b.id || \`bot-\${i + 1}\`,
+        name: botName,
+        isBot: true,
+        difficulty: b.difficulty || 'medium',
+        ready: true,
+        progress: 0,
+        finished: false,
+        eliminated: false,
+        forfeited: false,
+        finishTime: null
+      };
+    });
+    room.players = [...humans, ...botPlayers];
+    io.to(code).emit('room_update', getRoomSnapshot(room));
+    checkAllReadyAndLaunch(room);
+  });
+
+  socket.on('toggle_ready', ({ roomCode, ready }) => {
+    const code = String(roomCode || socket.data.roomCode || '').toUpperCase();
+    const room = rooms[code];
+    if (!room || room.status !== 'lobby') return;
+    const player = room.players.find(p => p.id === socket.id);
+    if (!player) return;
+    player.ready = typeof ready === 'boolean' ? ready : !player.ready;
+    io.to(code).emit('room_update', getRoomSnapshot(room));
+    checkAllReadyAndLaunch(room);
+  });
+
+  socket.on('progress_update', ({ roomCode, playerId, playerName, progress, finished, eliminated, finishTime }) => {
+    const code = String(roomCode || socket.data.roomCode || '').toUpperCase();
+    const room = rooms[code];
+    if (!room || room.status !== 'playing') return;
+
+    const targetId = playerId || socket.id;
+    const player = room.players.find(p => p.id === targetId || (playerName && p.name === playerName));
+    if (!player || player.forfeited) return;
+
+    if (typeof progress === 'number') {
+      player.progress = Math.max(player.progress || 0, Math.min(100, Math.max(0, progress)));
+    }
+    if (eliminated) player.eliminated = true;
+
+    if (finished && !player.finished && !player.eliminated) {
+      player.finished = true;
+      player.progress = 100;
+      player.finishTime = finishTime || (room.startTime ? Math.max(1, Math.floor((Date.now() - room.startTime) / 1000)) : 1);
+    }
+
+    io.to(code).emit('players_progress', { roomCode: code, players: room.players });
+    evaluateMatchProgressState(room);
+  });
+
+  socket.on('forfeit_game', ({ roomCode }) => {
+    const code = String(roomCode || socket.data.roomCode || '').toUpperCase();
+    const room = rooms[code];
+    if (!room || room.status !== 'playing') return;
+    const player = room.players.find(p => p.id === socket.id);
+    if (!player) return;
+
+    player.eliminated = true;
+    player.forfeited = true;
+    player.ready = false;
+
+    io.to(code).emit('players_progress', { roomCode: code, players: room.players });
+    io.to(code).emit('room_update', getRoomSnapshot(room));
+    evaluateMatchProgressState(room);
+  });
+
+  socket.on('powerup_attack', ({ roomCode, fromName, type }) => {
+    const code = String(roomCode || socket.data.roomCode || '').toUpperCase();
+    if (!rooms[code]) return;
+    socket.to(code).emit('powerup_attack', {
+      roomCode: code,
+      fromId: socket.id,
+      fromName: fromName || 'Adversaire',
+      type
+    });
+  });
+
+  socket.on('chat_message', ({ roomCode, msgId, senderId, senderName, text, isBot }) => {
+    const code = String(roomCode || socket.data.roomCode || '').toUpperCase();
+    if (!rooms[code] || !text) return;
+    socket.to(code).emit('chat_message', {
+      roomCode: code,
+      msgId: msgId || \`\${Date.now()}-\${Math.random().toString(36).slice(2, 7)}\`,
+      senderId: senderId || socket.id,
+      senderName: senderName || 'Joueur',
+      text: String(text).slice(0, 220),
+      isBot: !!isBot,
+      time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+    });
+  });
+
+  socket.on('disconnect', () => removeSocketFromRoom(socket, socket.data.roomCode));
+});
+
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => console.log(\`Serveur Duel Arcade Kawaii actif sur le port \${PORT}\`));`;
+
+      // =======================================================
+      // INITIALISATION DES ÉVÉNEMENTS DOM AU CHARGEMENT
+      // =======================================================
+      window.addEventListener('DOMContentLoaded', () => {
+        $('input-player-name').value = state.playerName;
+        $('server-code-textarea').value = SERVER_JS_CODE;
+
+        // Pseudo aléatoire
+        $('btn-random-name').addEventListener('click', () => {
+          const pick = KAWAII_NAMES[Math.floor(Math.random() * KAWAII_NAMES.length)];
+          $('input-player-name').value = pick;
+          state.playerName = pick;
+          localStorage.setItem('kawaii_pseudo', pick);
+        });
+
+        // Créer un salon
+        $('btn-create-room').addEventListener('click', () => {
+          enterRoom(generateRoomCode(), true);
+        });
+
+        // Rejoindre un salon
+        $('btn-join-room').addEventListener('click', () => {
+          const code = ($('input-room-code').value || '').trim().toUpperCase();
+          if (code.length < 3) {
+            showToast('Entre un code de salon valide (4 à 6 caractères) 🔑', 'warning');
+            return;
+          }
+          enterRoom(code, false);
+        });
+
+        // Copier le code du salon
+        $('btn-copy-code').addEventListener('click', () => {
+          const temp = document.createElement('input');
+          temp.value = state.roomCode;
+          document.body.appendChild(temp);
+          temp.select();
+          document.execCommand('copy');
+          temp.remove();
+          showToast(`Code salon ${state.roomCode} copié 📋 !`, 'success');
+        });
+
+        // Quitter le salon
+        $('btn-leave-room').addEventListener('click', leaveCurrentRoom);
+
+        // Bouton Prêt
+        $('btn-toggle-ready').addEventListener('click', toggleReadyState);
+
+        // Ajouter un Bot IA
+        $('btn-add-bot').addEventListener('click', addBot);
+
+        // Sélection du mini-jeu
+        document.querySelectorAll('.game-choice-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            if (!state.isHost) {
+              showToast('Seul l’hôte peut changer le jeu 🌸', 'warning');
+              return;
+            }
+            const game = btn.dataset.game;
+            state.settings.game = game;
+            state.settings.size = game === 'minesweeper' ? 10 : game === 'queens' ? 7 : 6;
+            emitSettingsChange();
+          });
+        });
+
+        // Sélecteurs de règles
+        $('select-grid-size').addEventListener('change', (e) => {
+          state.settings.size = Number(e.target.value);
+          emitSettingsChange();
+        });
+        $('select-difficulty').addEventListener('change', (e) => {
+          state.settings.difficulty = e.target.value;
+          emitSettingsChange();
+        });
+        $('select-max-errors').addEventListener('change', (e) => {
+          state.settings.maxErrors = Number(e.target.value);
+          emitSettingsChange();
+        });
+        $('select-max-hints').addEventListener('change', (e) => {
+          state.settings.maxHints = Number(e.target.value);
+          emitSettingsChange();
+        });
+        $('select-end-mode').addEventListener('change', (e) => {
+          state.settings.endMode = e.target.value;
+          emitSettingsChange();
+        });
+        $('select-powerups').addEventListener('change', (e) => {
+          state.settings.powerups = e.target.value === 'true';
+          emitSettingsChange();
+        });
+        $('select-powerup-freq').addEventListener('change', (e) => {
+          state.settings.powerupFreq = e.target.value;
+          emitSettingsChange();
+        });
+
+        // Accordéon Historique
+        $('btn-toggle-history').addEventListener('click', () => {
+          state.historyOpen = !state.historyOpen;
+          $('history-panel').classList.toggle('hidden', !state.historyOpen);
+          $('history-chevron').style.transform = state.historyOpen ? 'rotate(180deg)' : 'rotate(0deg)';
+        });
+
+        // Accordéon Chat
+        $('btn-toggle-chat').addEventListener('click', () => {
+          state.chatOpen = !state.chatOpen;
+          $('chat-panel').classList.toggle('hidden', !state.chatOpen);
+          $('chat-chevron').style.transform = state.chatOpen ? 'rotate(180deg)' : 'rotate(0deg)';
+          if (state.chatOpen) {
+            state.unreadChatCount = 0;
+            $('chat-unread-badge').classList.add('hidden');
+          }
+        });
+
+        $('chat-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const input = $('chat-input');
+          sendChatText(input.value);
+          input.value = '';
+        });
+
+        document.querySelectorAll('.quick-chat-btn').forEach(btn => {
+          btn.addEventListener('click', () => sendChatText(btn.dataset.quick));
+        });
+
+        // Boutons en jeu
+        $('btn-use-hint').addEventListener('click', useHint);
+        $('btn-forfeit').addEventListener('click', forfeitMatch);
+        $('btn-claim-powerup').addEventListener('click', claimPowerup);
+
+        $('btn-spectate-lobby').addEventListener('click', () => {
+          updateSpectatorBanner('playing', state.startTime);
+          switchView('lobby');
+        });
+
+        // Contrôles spécifiques aux jeux
+        $('btn-sudoku-erase').addEventListener('click', () => {
+          const sel = state.sudoku.selected;
+          if (!sel || state.sudoku.fixed[sel.r][sel.c]) return;
+          state.sudoku.grid[sel.r][sel.c] = 0;
+          renderSudokuBoard();
+          syncMyProgressNow();
+        });
+
+        $('btn-mine-mode-dig').addEventListener('click', () => {
+          state.mine.mode = 'dig';
+          updateMinesweeperControlsUI();
+        });
+        $('btn-mine-mode-flag').addEventListener('click', () => {
+          state.mine.mode = 'flag';
+          updateMinesweeperControlsUI();
+        });
+
+        $('btn-queens-autox').addEventListener('click', autoFillQueensCrosses);
+
+        // Retour au salon depuis le podium
+        $('btn-podium-back-lobby').addEventListener('click', () => {
+          $('podium-modal').classList.add('hidden');
+          renderLobbyPlayers();
+          switchView('lobby');
+        });
+
+        // Modale Serveur & Retenter connexion
+        $('btn-open-server-modal').addEventListener('click', () => {
+          $('server-modal').classList.remove('hidden');
+        });
+        $('btn-close-server-modal').addEventListener('click', () => {
+          $('server-modal').classList.add('hidden');
+        });
+        $('btn-copy-server-code').addEventListener('click', () => {
+          const ta = $('server-code-textarea');
+          ta.select();
+          document.execCommand('copy');
+          showToast('Code server.js copié dans le presse-papiers 📋 !', 'success');
+        });
+
+        $('btn-retry-conn').addEventListener('click', () => {
+          showToast('Tentative de reconnexion au serveur Render...', 'info');
+          initSocketConnection();
+        });
+
+        // Démarrer la connexion Socket.IO au chargement
+        initSocketConnection();
+      });
+    })();
+  </script>
+</body>
+</html>
