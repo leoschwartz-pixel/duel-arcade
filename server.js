@@ -87,30 +87,83 @@ function evaluateRemainingSurvivors(code) {
 
   if (all.length > 1 && active.length === 1) {
     const survivor = active[0];
-    room.status = 'finished';
     const finalTime = Date.now() - room.startTime;
     survivor.finishedTime = finalTime;
-    io.to(code).emit('game_over', {
-      roomCode: code,
-      winnerId: survivor.id,
-      winnerName: survivor.name,
-      elapsedMs: finalTime,
-      byElimination: true,
-      players: room.players,
-      bots
-    });
+    finalizeRoomMatch(code, survivor.id, survivor.name, finalTime, true);
   } else if (active.length === 0 && all.length > 0) {
-    room.status = 'finished';
-    io.to(code).emit('game_over', {
-      roomCode: code,
-      winnerId: null,
-      winnerName: 'Aucun survivant',
-      elapsedMs: Date.now() - room.startTime,
-      byElimination: true,
-      players: room.players,
-      bots
-    });
+    finalizeRoomMatch(code, null, 'Aucun survivant', Date.now() - room.startTime, true);
   }
+}
+
+function finalizeRoomMatch(code, winnerId, winnerName, elapsedMs, byElimination = false) {
+  const room = rooms[code];
+  if (!room || room.status === 'finished') return;
+  room.status = 'finished';
+
+  if (!room.standings) room.standings = {};
+  if (!room.history) room.history = [];
+
+  const humans = Object.values(room.players);
+  const bots = room.settings.bots || [];
+  const all = [...humans, ...bots];
+
+  const scores = all.map(p => {
+    const isWin = winnerId !== null && (p.id === winnerId || p.name === winnerName);
+    if (isWin && !byElimination) p.progress = 100;
+    const pTime = isWin ? elapsedMs : (p.finishedTime || p.finishTime || null);
+
+    if (!room.standings[p.id]) {
+      room.standings[p.id] = { id: p.id, name: p.name, isBot: Boolean(String(p.id).startsWith('bot_')), wins: 0, losses: 0, bestTime: null };
+    }
+    const st = room.standings[p.id];
+    st.name = p.name;
+    if (isWin) {
+      st.wins += 1;
+      if (pTime && (!st.bestTime || pTime < st.bestTime)) st.bestTime = pTime;
+    } else {
+      st.losses += 1;
+    }
+
+    return {
+      id: p.id,
+      name: p.name,
+      isBot: Boolean(String(p.id).startsWith('bot_')),
+      progress: Math.floor(p.progress || 0),
+      eliminated: Boolean(p.eliminated),
+      forfeited: Boolean(p.forfeited),
+      isWinner: isWin,
+      timeMs: pTime
+    };
+  });
+
+  const matchRecord = {
+    matchNumber: room.history.length + 1,
+    roundId: room.roundId,
+    gameType: room.settings.gameType,
+    gridSize: room.settings.gameType === 'sudoku' ? (room.settings.sudokuSize || 9) : (room.settings.mineSize || 10),
+    winnerId,
+    winnerName,
+    elapsedMs,
+    byElimination,
+    timestamp: Date.now(),
+    scores
+  };
+  room.history.unshift(matchRecord);
+  if (room.history.length > 30) room.history.length = 30;
+
+  io.to(code).emit('game_over', {
+    roomCode: code,
+    roundId: room.roundId,
+    winnerId,
+    winnerName,
+    elapsedMs,
+    byElimination,
+    players: room.players,
+    bots,
+    standings: room.standings,
+    history: room.history,
+    matchRecord
+  });
 }
 
 function removePlayerFromRoom(socket, code) {
@@ -145,6 +198,9 @@ function triggerRoomCountdown(code) {
   const room = rooms[code];
   if (!room || room.status !== 'lobby') return;
   room.status = 'countdown';
+  room.roundId = (room.roundId || 0) + 1;
+  const currentRound = room.roundId;
+
   Object.values(room.players).forEach(p => {
     Object.assign(p, { progress: 0, mistakes: 0, eliminated: false, forfeited: false, finished: false, finishTime: null });
   });
@@ -158,12 +214,12 @@ function triggerRoomCountdown(code) {
     : generateSudoku(Number(room.settings.sudokuSize || 9), room.settings.difficulty, uniqueSeed);
 
   room.gameData = gameData;
-  io.to(code).emit('countdown_start', { roomCode: code, seconds: 3, settings: room.settings });
+  io.to(code).emit('countdown_start', { roomCode: code, roundId: currentRound, seconds: 3, settings: room.settings, gameData });
   setTimeout(() => {
-    if (!rooms[code] || rooms[code].status !== 'countdown') return;
+    if (!rooms[code] || rooms[code].status !== 'countdown' || rooms[code].roundId !== currentRound) return;
     room.status = 'playing';
     room.startTime = Date.now();
-    io.to(code).emit('game_start', { roomCode: code, settings: room.settings, gameData, startTime: room.startTime });
+    io.to(code).emit('game_start', { roomCode: code, roundId: currentRound, settings: room.settings, gameData, startTime: room.startTime });
   }, 3100);
 }
 
@@ -182,6 +238,9 @@ io.on('connection', (socket) => {
         code,
         hostId: socket.id,
         status: 'lobby',
+        roundId: 0,
+        standings: {},
+        history: [],
         settings: {
           gameType: 'sudoku',
           sudokuSize: 9,
@@ -267,7 +326,7 @@ io.on('connection', (socket) => {
   socket.on('start_game', ({ roomCode, settings }) => {
     const code = (roomCode || '').toUpperCase().trim();
     const room = rooms[code];
-    if (!room) return;
+    if (!room || room.status !== 'lobby') return;
     if (settings) room.settings = { ...room.settings, ...settings };
     triggerRoomCountdown(code);
   });
@@ -275,7 +334,7 @@ io.on('connection', (socket) => {
   socket.on('update_progress', ({ roomCode, progress, mistakes, eliminated }) => {
     const code = (roomCode || '').toUpperCase().trim();
     const room = rooms[code];
-    if (!room || !room.players[socket.id]) return;
+    if (!room || !room.players[socket.id] || room.status !== 'playing') return;
     Object.assign(room.players[socket.id], { progress, mistakes, eliminated: Boolean(eliminated) });
     io.to(code).emit('players_progress', { roomCode: code, players: room.players, bots: room.settings.bots || [] });
     if (eliminated) evaluateRemainingSurvivors(code);
@@ -284,7 +343,7 @@ io.on('connection', (socket) => {
   socket.on('bot_progress', ({ roomCode, bots }) => {
     const code = (roomCode || '').toUpperCase().trim();
     const room = rooms[code];
-    if (!room || room.hostId !== socket.id || !Array.isArray(bots)) return;
+    if (!room || room.hostId !== socket.id || !Array.isArray(bots) || room.status !== 'playing') return;
     room.settings.bots = bots;
     io.to(code).emit('players_progress', { roomCode: code, players: room.players, bots });
     evaluateRemainingSurvivors(code);
@@ -313,19 +372,11 @@ io.on('connection', (socket) => {
     const code = (roomCode || '').toUpperCase().trim();
     const room = rooms[code];
     if (!room || room.status === 'finished') return;
-    room.status = 'finished';
     const wId = winnerId || socket.id;
     const player = room.players[wId];
     const finalTime = elapsedMs || (Date.now() - room.startTime);
     if (player) Object.assign(player, { progress: 100, finished: true, finishTime: finalTime });
-    io.to(code).emit('game_over', {
-      roomCode: code,
-      winnerId: wId,
-      winnerName: winnerName || (player ? player.name : 'Vainqueur'),
-      elapsedMs: finalTime,
-      players: room.players,
-      bots: room.settings.bots || []
-    });
+    finalizeRoomMatch(code, wId, winnerName || (player ? player.name : 'Vainqueur'), finalTime, false);
   });
 
   socket.on('return_lobby', ({ roomCode }) => {
